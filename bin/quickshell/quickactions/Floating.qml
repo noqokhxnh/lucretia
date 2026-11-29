@@ -75,12 +75,7 @@ Variants {
 
             onBarPositionChanged: {
                 floatingWidget.disableAnim = true;
-                if (activeEdge === barPosition) {
-                    if (barPosition === "top") activeEdge = "bottom";
-                    else if (barPosition === "bottom") activeEdge = "top";
-                    else if (barPosition === "left") activeEdge = "right";
-                    else if (barPosition === "right") activeEdge = "left";
-                }
+                activeEdge = "bottom";
                 positionChangeAnimTimer.restart();
             }
 
@@ -138,10 +133,10 @@ Variants {
                         }
                     }
                     floatingWidget.activeIndex = sysIndex;
-                    let sideEdge = (floatingWidget.barPosition === "left") ? "right" : "left";
-                    let centerPos = floatingWidget.height / 2;
+                    let targetEdge = "bottom";
+                    let centerPos = floatingWidget.width / 2;
                     floatingWidget.useGraceTimer = true;
-                    floatingWidget.showSidebar(sideEdge, centerPos, true);
+                    floatingWidget.showSidebar(targetEdge, centerPos, true);
                     hideTimer.restart();
                 }
 
@@ -362,27 +357,9 @@ Variants {
             mask: Region {
                 Region {
                     x: leftBound
-                    y: topBound
-                    width: floatingWidget.barPosition === "top" ? 0 : (rightBound - leftBound)
-                    height: floatingWidget.barPosition === "top" ? 0 : floatingWidget.edgeHitSize
-                }
-                Region {
-                    x: leftBound
                     y: bottomBound - floatingWidget.edgeHitSize
                     width: floatingWidget.barPosition === "bottom" ? 0 : (rightBound - leftBound)
                     height: floatingWidget.barPosition === "bottom" ? 0 : floatingWidget.edgeHitSize
-                }
-                Region {
-                    x: leftBound
-                    y: topBound
-                    width: floatingWidget.barPosition === "left" ? 0 : floatingWidget.edgeHitSize
-                    height: floatingWidget.barPosition === "left" ? 0 : (bottomBound - topBound)
-                }
-                Region {
-                    x: rightBound - floatingWidget.edgeHitSize
-                    y: topBound
-                    width: floatingWidget.barPosition === "right" ? 0 : floatingWidget.edgeHitSize
-                    height: floatingWidget.barPosition === "right" ? 0 : (bottomBound - topBound)
                 }
 
                 Region {
@@ -470,8 +447,8 @@ Variants {
             property bool isPeekVisible: false
             property bool disableAnim: true
             
-            property string activeEdge: barPosition === "left" ? "right" : "left"
-            property real currentPos: (activeEdge === "left" || activeEdge === "right") ? (floatingWidget.height / 2) : (floatingWidget.width / 2)
+            property string activeEdge: "bottom"
+            property real currentPos: floatingWidget.width / 2
 
             property real baseSidebarH: {
                 let count = floatingWidget.tabCount;
@@ -510,6 +487,7 @@ Variants {
             }
 
             function showPeek(edge, pos) {
+                if (edge !== "bottom") return;
                 SysData.prewarm();
                 if (isPinned || isSidebarVisible || pendingMode === "sidebar" || edge === barPosition) return;
 
@@ -544,6 +522,7 @@ Variants {
             }
 
             function showSidebar(edge, pos, expand) {
+                if (edge !== "bottom") return;
                 SysData.prewarm();
                 if (isPinned || edge === barPosition) return;
                 let shouldExpand = (typeof expand === "boolean") ? expand : isExpanded;
@@ -597,8 +576,8 @@ Variants {
                         peekHideTimer.restart();
                         return;
                     }
-                    if (!peekMouse.containsMouse && 
-                        !leftEdge.containsMouse && !rightEdge.containsMouse && !topEdge.containsMouse && !bottomEdge.containsMouse) {
+                    if (!peekMouse.containsMouse &&
+                        !bottomEdge.containsMouse) {
                         floatingWidget.isPeekVisible = false;
                     }
                 }
@@ -638,116 +617,8 @@ Variants {
             }
 
             Item {
-                id: mainHitArea 
+                id: mainHitArea
                 anchors.fill: parent
-
-                MouseArea {
-                    id: topEdge
-                    x: leftBound
-                    y: topBound
-                    width: rightBound - leftBound
-                    height: floatingWidget.edgeHitSize
-                    hoverEnabled: true
-                    enabled: floatingWidget.barPosition !== "top"
-                    onEntered: { 
-                        SysData.prewarm();
-                        peekHideTimer.stop(); 
-                        if (floatingWidget.isSidebarVisible || floatingWidget.pendingMode === "sidebar") { 
-                            floatingWidget.showSidebar("top", mouseX + x); 
-                        } else if (floatingWidget.isPeekVisible) {
-                            floatingWidget.showPeek("top", mouseX + x);
-                        } else {
-                            peekShowTimer.pendingShowEdge = "top";
-                            peekShowTimer.pendingShowPos = mouseX + x;
-                            peekShowTimer.restart();
-                        }
-                    }
-                    onPositionChanged: mouse => { 
-                        if (floatingWidget.isSidebarVisible || floatingWidget.pendingMode === "sidebar") { 
-                            floatingWidget.showSidebar("top", mouse.x + x); 
-                        } else if (floatingWidget.isPeekVisible) {
-                            floatingWidget.showPeek("top", mouse.x + x);
-                        } else {
-                            peekShowTimer.pendingShowPos = mouse.x + x;
-                        }
-                    }
-                    onExited: {
-                        peekShowTimer.stop();
-                        peekHideTimer.restart();
-                    }
-                }
-
-                MouseArea {
-                    id: leftEdge
-                    x: leftBound
-                    y: topBound
-                    width: floatingWidget.edgeHitSize
-                    height: bottomBound - topBound
-                    hoverEnabled: true
-                    enabled: floatingWidget.barPosition !== "left"
-                    onEntered: { 
-                        SysData.prewarm();
-                        peekHideTimer.stop(); 
-                        if (floatingWidget.isSidebarVisible || floatingWidget.pendingMode === "sidebar") { 
-                            floatingWidget.showSidebar("left", mouseY + y); 
-                        } else if (floatingWidget.isPeekVisible) {
-                            floatingWidget.showPeek("left", mouseY + y);
-                        } else {
-                            peekShowTimer.pendingShowEdge = "left";
-                            peekShowTimer.pendingShowPos = mouseY + y;
-                            peekShowTimer.restart();
-                        }
-                    }
-                    onPositionChanged: mouse => { 
-                        if (floatingWidget.isSidebarVisible || floatingWidget.pendingMode === "sidebar") { 
-                            floatingWidget.showSidebar("left", mouse.y + y); 
-                        } else if (floatingWidget.isPeekVisible) {
-                            floatingWidget.showPeek("left", mouse.y + y);
-                        } else {
-                            peekShowTimer.pendingShowPos = mouse.y + y;
-                        }
-                    }
-                    onExited: {
-                        peekShowTimer.stop();
-                        peekHideTimer.restart();
-                    }
-                }
-
-                MouseArea {
-                    id: rightEdge
-                    x: rightBound - floatingWidget.edgeHitSize
-                    y: topBound
-                    width: floatingWidget.edgeHitSize
-                    height: bottomBound - topBound
-                    hoverEnabled: true
-                    enabled: floatingWidget.barPosition !== "right"
-                    onEntered: { 
-                        SysData.prewarm();
-                        peekHideTimer.stop(); 
-                        if (floatingWidget.isSidebarVisible || floatingWidget.pendingMode === "sidebar") { 
-                            floatingWidget.showSidebar("right", mouseY + y); 
-                        } else if (floatingWidget.isPeekVisible) {
-                            floatingWidget.showPeek("right", mouseY + y);
-                        } else {
-                            peekShowTimer.pendingShowEdge = "right";
-                            peekShowTimer.pendingShowPos = mouseY + y;
-                            peekShowTimer.restart();
-                        }
-                    }
-                    onPositionChanged: mouse => { 
-                        if (floatingWidget.isSidebarVisible || floatingWidget.pendingMode === "sidebar") { 
-                            floatingWidget.showSidebar("right", mouse.y + y); 
-                        } else if (floatingWidget.isPeekVisible) {
-                            floatingWidget.showPeek("right", mouse.y + y);
-                        } else {
-                            peekShowTimer.pendingShowPos = mouse.y + y;
-                        }
-                    }
-                    onExited: {
-                        peekShowTimer.stop();
-                        peekHideTimer.restart();
-                    }
-                }
 
                 MouseArea {
                     id: bottomEdge
@@ -757,11 +628,11 @@ Variants {
                     height: floatingWidget.edgeHitSize
                     hoverEnabled: true
                     enabled: floatingWidget.barPosition !== "bottom"
-                    onEntered: { 
+                    onEntered: {
                         SysData.prewarm();
-                        peekHideTimer.stop(); 
-                        if (floatingWidget.isSidebarVisible || floatingWidget.pendingMode === "sidebar") { 
-                            floatingWidget.showSidebar("bottom", mouseX + x); 
+                        peekHideTimer.stop();
+                        if (floatingWidget.isSidebarVisible || floatingWidget.pendingMode === "sidebar") {
+                            floatingWidget.showSidebar("bottom", mouseX + x);
                         } else if (floatingWidget.isPeekVisible) {
                             floatingWidget.showPeek("bottom", mouseX + x);
                         } else {
@@ -770,9 +641,9 @@ Variants {
                             peekShowTimer.restart();
                         }
                     }
-                    onPositionChanged: mouse => { 
-                        if (floatingWidget.isSidebarVisible || floatingWidget.pendingMode === "sidebar") { 
-                            floatingWidget.showSidebar("bottom", mouse.x + x); 
+                    onPositionChanged: mouse => {
+                        if (floatingWidget.isSidebarVisible || floatingWidget.pendingMode === "sidebar") {
+                            floatingWidget.showSidebar("bottom", mouse.x + x);
                         } else if (floatingWidget.isPeekVisible) {
                             floatingWidget.showPeek("bottom", mouse.x + x);
                         } else {
