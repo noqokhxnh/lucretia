@@ -147,6 +147,18 @@ Variants {
                 property int rawElementSize: rawDockSettings.elementSize !== undefined ? rawDockSettings.elementSize : 44
                 property bool overrideBoundsCorrection: rawDockSettings.overrideBoundsCorrection !== undefined ? Boolean(rawDockSettings.overrideBoundsCorrection) : false
 
+                property bool dockIconsOnly: {
+                    let val = undefined;
+                    if (rawDockSettings) val = rawDockSettings.iconsOnly;
+                    if (val === undefined && typeof Config !== "undefined" && Config.rawSettings) {
+                        val = Config.rawSettings["dock.iconsOnly"];
+                    }
+                    if (val === undefined || val === null) return false;
+                    if (typeof val === "boolean") return val;
+                    if (typeof val === "string") return val.toLowerCase() === "true" || val === "1";
+                    return Boolean(val);
+                }
+
                 property bool dockExclusive: {
                     let val = undefined;
                     if (rawDockSettings) {
@@ -1312,7 +1324,7 @@ Variants {
                                         property int itemIndex: index
                                         property real popScale: 1.0
                                         property real flashOpacity: 0.0
-                                        property color btnColor: ThemeBackend.surface0
+                                        property color btnColor: dockWindow.dockIconsOnly ? "transparent" : ThemeBackend.surface0
                                         property int cornerRadius: Math.round(dockWindow.s(dockWindow.dockElementSize) * 0.28)
                                         property bool isDropTarget: dockWindow.dropTargetIndex === index && dockWindow.dragSourceIndex !== index
                                         property bool isBeingDragged: btnMa.drag.active
@@ -1454,7 +1466,14 @@ Variants {
                                                 anchors.fill: parent
                                                 radius: dockButton.cornerRadius
                                                 clip: true
-                                                color: btnMa.pressed ? Qt.darker(dockButton.btnColor, 1.12) : (btnMa.containsMouse ? Qt.lighter(dockButton.btnColor, 1.12) : dockButton.btnColor)
+                                                color: {
+                                                    if (dockWindow.dockIconsOnly) {
+                                                        if (btnMa.pressed) return Qt.alpha(ThemeBackend.surface0, 0.55);
+                                                        if (btnMa.containsMouse) return Qt.alpha(ThemeBackend.surface0, 0.35);
+                                                        return "transparent";
+                                                    }
+                                                    return btnMa.pressed ? Qt.darker(dockButton.btnColor, 1.12) : (btnMa.containsMouse ? Qt.lighter(dockButton.btnColor, 1.12) : dockButton.btnColor);
+                                                }
 
                                                 Behavior on color {
                                                     ColorAnimation { duration: 180 }

@@ -48,6 +48,27 @@ PanelWindow {
     property string barPosition: (rawBarSettings && rawBarSettings.position !== undefined) ? rawBarSettings.position : "top"
     property bool barAutohide: (rawBarSettings && rawBarSettings.autohide !== undefined) ? Boolean(rawBarSettings.autohide) : false
 
+    // Per-urgency popup timeouts (seconds). 0 = never expire.
+    property var notifSettingsCache: Config.getSetting("notifications", {})
+    property int timeoutLow: {
+        let v = notifSettingsCache ? notifSettingsCache.timeoutLow : undefined;
+        return (v !== undefined && !isNaN(parseInt(v)) && parseInt(v) >= 0) ? parseInt(v) : 5;
+    }
+    property int timeoutNormal: {
+        let v = notifSettingsCache ? notifSettingsCache.timeoutNormal : undefined;
+        return (v !== undefined && !isNaN(parseInt(v)) && parseInt(v) >= 0) ? parseInt(v) : 5;
+    }
+    property int timeoutCritical: {
+        let v = notifSettingsCache ? notifSettingsCache.timeoutCritical : undefined;
+        return (v !== undefined && !isNaN(parseInt(v)) && parseInt(v) >= 0) ? parseInt(v) : 0;
+    }
+
+    function defaultTimeoutForUrgency(urgency) {
+        if (urgency === 0) return popupWindow.timeoutLow * 1000;
+        if (urgency === 2) return popupWindow.timeoutCritical * 1000;
+        return popupWindow.timeoutNormal * 1000;
+    }
+
     readonly property bool isFullscreenActive: {
         try {
             if (typeof Hyprland !== "undefined" && Hyprland.focusedWorkspace) {
@@ -219,13 +240,12 @@ PanelWindow {
                 }
 
                 property int effectiveTimeout: {
-                    if (model.urgency === 2) return 0;
                     var n = delegateWrapper.realNotif;
-                    if (!n) return 5000;
-                    var t = typeof n.expireTimeout === "number" ? n.expireTimeout : (typeof n.timeout === "number" ? n.timeout : -1);
+                    var t = -1;
+                    if (n) t = typeof n.expireTimeout === "number" ? n.expireTimeout : (typeof n.timeout === "number" ? n.timeout : -1);
                     if (t === 0) return 0;
                     if (t > 0) return t;
-                    return 5000;
+                    return popupWindow.defaultTimeoutForUrgency(model.urgency);
                 }
 
                 Connections {

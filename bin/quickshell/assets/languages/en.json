@@ -208,7 +208,19 @@
                 "desc": "Display the sleeping cat graphic in the notification center when empty"
             },
             "test": "Test notification",
-            "test_desc": "This is a test notification"
+            "test_desc": "This is a test notification",
+            "timeout_low": {
+                "title": "Low urgency timeout",
+                "desc": "How long low urgency notifications stay on screen"
+            },
+            "timeout_normal": {
+                "title": "Normal timeout",
+                "desc": "How long regular notifications stay on screen"
+            },
+            "timeout_critical": {
+                "title": "Urgent timeout",
+                "desc": "Urgent notifications; 0 keeps them on screen until dismissed"
+            }
         },
         "idle": {
             "enabled": {
@@ -529,6 +541,10 @@
                 "select_dir": "Select directory...",
                 "select_wallpaper": "Select wallpaper",
                 "no_wallpaper_selected": "No wallpaper selected"
+            },
+            "solid": {
+                "title": "Solid color",
+                "desc": "Use a single color as your wallpaper"
             }
         },
         "file_picker": {
@@ -771,6 +787,10 @@
             "on_top": {
                 "title": "Place dock on top of windows",
                 "desc": "Keep the dock visible above application windows"
+            },
+            "icons_only": {
+                "title": "Icons only",
+                "desc": "Hide the background box behind app icons"
             }
         },
         "settings": "Settings",
@@ -1116,7 +1136,8 @@
             "generating_thumbnails": "Generating thumbnails...",
             "no_wallpapers_found": "No wallpapers found",
             "videos": "Videos",
-            "history": "Recently applied"
+            "history": "Recently applied",
+            "favorites": "Favorites"
         },
         "filters": {
             "all": "All",
@@ -1130,7 +1151,8 @@
             "purple": "Purple",
             "pink": "Pink",
             "monochrome": "Monochrome",
-            "history": "History"
+            "history": "History",
+            "favorites": "Favorites"
         }
     },
     "weather": {

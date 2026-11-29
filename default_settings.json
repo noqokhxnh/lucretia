@@ -16,7 +16,8 @@
     "enableScrolling": false,
     "visibleElements": 7,
     "hoverScale": 120,
-    "cascadeScale": false
+    "cascadeScale": false,
+    "iconsOnly": false
   },
   "openGuideAtStartup": false,
   "topbarHelpIcon": true,
@@ -682,5 +683,14 @@
     {
       "command": "~/.config/niri/bin/update_notifier.sh"
     }
-  ]
+  ],
+  "notifications": {
+    "dnd": false,
+    "position": "top right",
+    "sound": true,
+    "soundFile": "",
+    "timeoutLow": 5,
+    "timeoutNormal": 5,
+    "timeoutCritical": 0
+  }
 }

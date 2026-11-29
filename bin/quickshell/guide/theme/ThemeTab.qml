@@ -142,6 +142,74 @@ Item {
         return lp.endsWith(".mp4") || lp.endsWith(".mkv") || lp.endsWith(".mov") || lp.endsWith(".webm") || lp.indexOf("000_") !== -1;
     }
 
+    // ── Solid color wallpaper ──────────────────────────────────────────
+    // A solid color goes through the same pipeline as a picked image: a
+    // generated PNG in the wallpaper cache is set via awww and fed to
+    // Matugen, so the preview, per-screen state and theme generation
+    // keep working exactly as with a photo wallpaper.
+    property var solidColorPresets: ["#f2f2f7", "#c7c7cc", "#ffd60a", "#ff9f0a", "#ff453a", "#ff2d55", "#bf5af2", "#5e5ce6", "#0a84ff", "#64d2ff", "#30d158", "#40c9c0",
+                                     "#000000", "#636366", "#8f7200", "#c24e00", "#9e1b1b", "#a4133c", "#6d28a8", "#3730a3", "#1d4ed8", "#0369a1", "#15803d", "#0f766e"]
+    property string customSolidHex: ""
+    readonly property string appliedSolidHex: {
+        let m = (currentWallpaperPath || "").match(/solid-([0-9a-fA-F]{6})\.png$/);
+        return m ? ("#" + m[1].toLowerCase()) : "";
+    }
+
+    function normalizeHexColor(str) {
+        let h = String(str || "").trim().toLowerCase();
+        if (h.charAt(0) !== "#") h = "#" + h;
+        return /^#[0-9a-f]{6}$/.test(h) ? h : "";
+    }
+
+    function applySolidColor(rawHex) {
+        let hex = themeTabRoot.normalizeHexColor(rawHex);
+        if (hex === "") return;
+        let bare = hex.substring(1);
+        let stateDir = Caching.getCacheDir("wallpaper");
+        // Deliberately NOT in the state/cache dir: ~/.cache is disposable,
+        // so the generated PNGs live in ~/.local/share where a cache wipe
+        // cannot delete the only copy of the current wallpaper.
+        let solidDir = (Quickshell.env("HOME") || "") + "/.local/share/lucretia/solid-wallpapers";
+        let file = solidDir + "/solid-" + bare + ".png";
+        let name = "solid-" + bare + ".png";
+
+        let writeScreenFiles = "";
+        let screens = Quickshell.screens;
+        for (let i = 0; i < screens.length; i++) {
+            let sn = screens[i] ? screens[i].name : "";
+            if (!sn) continue;
+            writeScreenFiles += "printf '%s' '" + file + "' > '" + stateDir + "/current_" + sn + "'\n";
+            writeScreenFiles += "printf '%s' '" + name + "' > '" + stateDir + "/current_" + sn + "_name'\n";
+            writeScreenFiles += "cp -f '" + file + "' '" + stateDir + "/current_wallpaper_" + sn + ".png' 2>/dev/null || true\n";
+        }
+
+        let script =
+            "mkdir -p '" + solidDir + "' '" + stateDir + "' '" + stateDir + "_picker'\n" +
+            "if [ ! -f '" + file + "' ]; then\n" +
+            "  magick -size 1920x1080 xc:'" + hex + "' '" + file + "' 2>/dev/null || convert -size 1920x1080 xc:'" + hex + "' '" + file + "' 2>/dev/null || ffmpeg -y -hide_banner -loglevel error -f lavfi -i color=c=0x" + bare + ":s=1920x1080 -frames:v 1 '" + file + "' 2>/dev/null\n" +
+            "fi\n" +
+            "[ -f '" + file + "' ] || exit 1\n" +
+            "rm -f '" + stateDir + "/current_video.path' '" + stateDir + "_picker/current_video.path' 2>/dev/null || true\n" +
+            "printf '%s' '" + file + "' > '" + stateDir + "/current_wallpaper.path'\n" +
+            "printf '%s' '" + file + "' > '" + stateDir + "_picker/current_wallpaper.path' 2>/dev/null || true\n" +
+            "cp -f '" + file + "' '" + stateDir + "/current_wallpaper.png' 2>/dev/null || true\n" +
+            "cp -f '" + file + "' '" + stateDir + "_picker/current_wallpaper.png' 2>/dev/null || true\n" +
+            writeScreenFiles +
+            "pkill -x mpvpaper 2>/dev/null || true\n" +
+            "if ! pgrep -x awww-daemon >/dev/null; then\n" +
+            "  awww-daemon &\n" +
+            "  for _i in {1..30}; do awww query >/dev/null 2>&1 && break; sleep 0.1; done\n" +
+            "fi\n" +
+            "awww img '" + file + "' --transition-type fade --transition-fps 144 --transition-duration 1 >/dev/null 2>&1 &\n";
+
+        Quickshell.execDetached(["bash", "-c", script]);
+        themeTabRoot.currentWallpaperPath = file;
+        themeTabRoot.wallpaperRevision++;
+        if (typeof Matugen !== "undefined" && typeof Matugen.generate === "function") {
+            Matugen.generate(file);
+        }
+    }
+
     property real tileWidth: Math.max(0, (themeTabRoot.width - rootObj.s(52)) / 3)
 
     Timer {
@@ -1034,6 +1102,130 @@ Item {
                                 elide: Text.ElideLeft
                                 Layout.maximumWidth: rootObj.s(320)
                                 visible: text !== ""
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle { Layout.fillWidth: true; height: 1; color: Qt.alpha(ThemeBackend.surface1, 0.4); Layout.topMargin: rootObj.s(5); Layout.bottomMargin: rootObj.s(5) }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: rowSolidLayout.implicitHeight + rootObj.s(18)
+                color: "transparent"
+
+                RowLayout {
+                    id: rowSolidLayout
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: rootObj.s(16)
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: rootObj.s(2)
+                        Text { text: I18n.t("guide.theme.solid.title") || "Solid color"; font.family: ThemeBackend.fontFamily; font.pixelSize: rootObj.s(13); color: ThemeBackend.text }
+                        Text { text: I18n.t("guide.theme.solid.desc") || "Use a single color as your wallpaper"; font.family: ThemeBackend.fontFamily; font.pixelSize: rootObj.s(11); color: ThemeBackend.subtext0 }
+                    }
+
+                    RowLayout {
+                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                        spacing: rootObj.s(6)
+
+                        GridLayout {
+                            columns: 12
+                            rowSpacing: rootObj.s(6)
+                            columnSpacing: rootObj.s(6)
+
+                        Repeater {
+                            model: themeTabRoot.solidColorPresets
+                            delegate: Rectangle {
+                                id: swatch
+                                required property string modelData
+                                Layout.preferredWidth: rootObj.s(22)
+                                Layout.preferredHeight: rootObj.s(22)
+                                radius: rootObj.s(6)
+                                color: modelData
+                                border.width: themeTabRoot.appliedSolidHex === modelData ? 2 : 1
+                                border.color: themeTabRoot.appliedSolidHex === modelData ? ThemeBackend.mauve : Qt.alpha(ThemeBackend.surface2, 0.7)
+                                scale: swatchMa.pressed ? 0.92 : (swatchMa.containsMouse ? 1.1 : 1.0)
+                                Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutQuint } }
+
+                                MouseArea {
+                                    id: swatchMa
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (typeof Sounds !== "undefined") Sounds.playSfx("reusables/clickbutton/click.wav");
+                                        themeTabRoot.applySolidColor(swatch.modelData);
+                                    }
+                                }
+
+                                ToolTip.visible: swatchMa.containsMouse
+                                ToolTip.text: modelData
+                                ToolTip.delay: 500
+                            }
+                        }
+                        }
+
+                        Rectangle {
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: rootObj.s(20)
+                            Layout.leftMargin: rootObj.s(4)
+                            Layout.rightMargin: rootObj.s(4)
+                            color: Qt.alpha(ThemeBackend.surface1, 0.6)
+                        }
+
+                        Rectangle {
+                            id: customChip
+                            Layout.preferredWidth: rootObj.s(24)
+                            Layout.preferredHeight: rootObj.s(24)
+                            radius: rootObj.s(6)
+                            property string parsed: themeTabRoot.normalizeHexColor(themeTabRoot.customSolidHex)
+                            color: parsed !== "" ? parsed : "transparent"
+                            border.width: parsed !== "" && themeTabRoot.appliedSolidHex === parsed ? 2 : 1
+                            border.color: parsed !== "" && themeTabRoot.appliedSolidHex === parsed ? ThemeBackend.mauve : Qt.alpha(ThemeBackend.surface2, 0.7)
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "#"
+                                visible: customChip.parsed === ""
+                                font.family: ThemeBackend.fontFamily
+                                font.pixelSize: rootObj.s(11)
+                                color: ThemeBackend.subtext0
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (customChip.parsed !== "") {
+                                        if (typeof Sounds !== "undefined") Sounds.playSfx("reusables/clickbutton/click.wav");
+                                        themeTabRoot.applySolidColor(customChip.parsed);
+                                    }
+                                }
+                            }
+                        }
+
+                        Input {
+                            id: solidHexInput
+                            Layout.alignment: Qt.AlignVCenter
+                            implicitWidth: rootObj.s(96)
+                            placeholderText: "#RRGGBB"
+                            baseColor: ThemeBackend.surface0
+                            accentColor: ThemeBackend.mauve
+                            textColor: ThemeBackend.text
+                            subTextColor: ThemeBackend.subtext0
+                            borderColor: Qt.alpha(ThemeBackend.surface2, 0.6)
+                            cornerRadius: ThemeBackend.borderRadius
+                            fontPixelSize: rootObj.s(11)
+                            charSpacing: 1
+                            onTextEdited: newText => themeTabRoot.customSolidHex = newText
+                            onAccepted: finalText => {
+                                let h = themeTabRoot.normalizeHexColor(finalText);
+                                if (h !== "") themeTabRoot.applySolidColor(h);
                             }
                         }
                     }

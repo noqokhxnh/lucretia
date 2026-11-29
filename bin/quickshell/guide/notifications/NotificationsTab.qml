@@ -24,7 +24,10 @@ Item {
         "dnd": false,
         "position": "top right",
         "sound": true,
-        "soundFile": ""
+        "soundFile": "",
+        "timeoutLow": 5,
+        "timeoutNormal": 5,
+        "timeoutCritical": 0
     })
 
     property var notifSettings: Config.getSetting("notifications", defaultNotificationSettings)
@@ -32,6 +35,9 @@ Item {
     property string position: notifSettings.position !== undefined ? notifSettings.position : "top right"
     property bool soundEnabled: notifSettings.sound !== undefined ? notifSettings.sound : true
     property string selectedSound: notifSettings.soundFile !== undefined ? notifSettings.soundFile : ""
+    property int timeoutLow: notifSettings.timeoutLow !== undefined ? parseInt(notifSettings.timeoutLow) : 5
+    property int timeoutNormal: notifSettings.timeoutNormal !== undefined ? parseInt(notifSettings.timeoutNormal) : 5
+    property int timeoutCritical: notifSettings.timeoutCritical !== undefined ? parseInt(notifSettings.timeoutCritical) : 0
 
     property var soundList: []
     property var availableSounds: {
@@ -55,6 +61,9 @@ Item {
         notificationsTabRoot.position = s.position !== undefined ? s.position : "top right";
         notificationsTabRoot.soundEnabled = s.sound !== undefined ? s.sound : true;
         notificationsTabRoot.selectedSound = s.soundFile !== undefined ? s.soundFile : "";
+        notificationsTabRoot.timeoutLow = s.timeoutLow !== undefined ? parseInt(s.timeoutLow) : 5;
+        notificationsTabRoot.timeoutNormal = s.timeoutNormal !== undefined ? parseInt(s.timeoutNormal) : 5;
+        notificationsTabRoot.timeoutCritical = s.timeoutCritical !== undefined ? parseInt(s.timeoutCritical) : 0;
         notificationsTabRoot.notifSettings = s;
     }
 
@@ -520,6 +529,180 @@ Item {
                                             }
                                         }
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: timeoutCol.implicitHeight + rootObj.s(18)
+                color: "transparent"
+
+                ColumnLayout {
+                    id: timeoutCol
+                    anchors.left: parent.left
+                    anchors.leftMargin: rootObj.s(12)
+                    anchors.right: parent.right
+                    anchors.rightMargin: rootObj.s(12)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: rootObj.s(8)
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: rootObj.s(16)
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: rootObj.s(2)
+                            Text {
+                                text: I18n.t("guide.notifications.timeout_low.title", "Low urgency timeout")
+                                font.family: ThemeBackend.fontFamily
+                                font.pixelSize: rootObj.s(13)
+                                color: ThemeBackend.text
+                            }
+                            Text {
+                                text: I18n.t("guide.notifications.timeout_low.desc", "How long low urgency notifications stay on screen")
+                                font.family: ThemeBackend.fontFamily
+                                font.pixelSize: rootObj.s(11)
+                                color: ThemeBackend.subtext0
+                            }
+                        }
+
+                        NumberSelector {
+                            id: timeoutLowSelector
+                            Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                            implicitWidth: rootObj.s(120)
+                            implicitHeight: rootObj.s(32)
+                            from: 0
+                            to: 60
+                            stepSize: 1
+                            decimals: 0
+                            suffix: "s"
+                            value: notificationsTabRoot.timeoutLow
+                            baseColor: ThemeBackend.surface0
+                            accentColor: ThemeBackend.mauve
+                            buttonColor: ThemeBackend.surface1
+                            buttonTextColor: ThemeBackend.text
+                            textColor: ThemeBackend.text
+                            subTextColor: ThemeBackend.subtext0
+                            borderColor: Qt.alpha(ThemeBackend.surface2, 0.6)
+                            cornerRadius: ThemeBackend.borderRadius
+                            fontFamily: ThemeBackend.fontFamily
+                            fontPixelSize: rootObj.s(11)
+
+                            onValueChanged: {
+                                let v = Math.round(timeoutLowSelector.value);
+                                if (!isNaN(v) && notificationsTabRoot.timeoutLow !== v) {
+                                    notificationsTabRoot.timeoutLow = v;
+                                    notificationsTabRoot.updateNotifSetting("timeoutLow", v);
+                                }
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: rootObj.s(16)
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: rootObj.s(2)
+                            Text {
+                                text: I18n.t("guide.notifications.timeout_normal.title", "Normal timeout")
+                                font.family: ThemeBackend.fontFamily
+                                font.pixelSize: rootObj.s(13)
+                                color: ThemeBackend.text
+                            }
+                            Text {
+                                text: I18n.t("guide.notifications.timeout_normal.desc", "How long regular notifications stay on screen")
+                                font.family: ThemeBackend.fontFamily
+                                font.pixelSize: rootObj.s(11)
+                                color: ThemeBackend.subtext0
+                            }
+                        }
+
+                        NumberSelector {
+                            id: timeoutNormalSelector
+                            Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                            implicitWidth: rootObj.s(120)
+                            implicitHeight: rootObj.s(32)
+                            from: 0
+                            to: 60
+                            stepSize: 1
+                            decimals: 0
+                            suffix: "s"
+                            value: notificationsTabRoot.timeoutNormal
+                            baseColor: ThemeBackend.surface0
+                            accentColor: ThemeBackend.mauve
+                            buttonColor: ThemeBackend.surface1
+                            buttonTextColor: ThemeBackend.text
+                            textColor: ThemeBackend.text
+                            subTextColor: ThemeBackend.subtext0
+                            borderColor: Qt.alpha(ThemeBackend.surface2, 0.6)
+                            cornerRadius: ThemeBackend.borderRadius
+                            fontFamily: ThemeBackend.fontFamily
+                            fontPixelSize: rootObj.s(11)
+
+                            onValueChanged: {
+                                let v = Math.round(timeoutNormalSelector.value);
+                                if (!isNaN(v) && notificationsTabRoot.timeoutNormal !== v) {
+                                    notificationsTabRoot.timeoutNormal = v;
+                                    notificationsTabRoot.updateNotifSetting("timeoutNormal", v);
+                                }
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: rootObj.s(16)
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: rootObj.s(2)
+                            Text {
+                                text: I18n.t("guide.notifications.timeout_critical.title", "Urgent timeout")
+                                font.family: ThemeBackend.fontFamily
+                                font.pixelSize: rootObj.s(13)
+                                color: ThemeBackend.text
+                            }
+                            Text {
+                                text: I18n.t("guide.notifications.timeout_critical.desc", "Urgent notifications; 0 keeps them on screen until dismissed")
+                                font.family: ThemeBackend.fontFamily
+                                font.pixelSize: rootObj.s(11)
+                                color: ThemeBackend.subtext0
+                            }
+                        }
+
+                        NumberSelector {
+                            id: timeoutCriticalSelector
+                            Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                            implicitWidth: rootObj.s(120)
+                            implicitHeight: rootObj.s(32)
+                            from: 0
+                            to: 60
+                            stepSize: 1
+                            decimals: 0
+                            suffix: "s"
+                            value: notificationsTabRoot.timeoutCritical
+                            baseColor: ThemeBackend.surface0
+                            accentColor: ThemeBackend.mauve
+                            buttonColor: ThemeBackend.surface1
+                            buttonTextColor: ThemeBackend.text
+                            textColor: ThemeBackend.text
+                            subTextColor: ThemeBackend.subtext0
+                            borderColor: Qt.alpha(ThemeBackend.surface2, 0.6)
+                            cornerRadius: ThemeBackend.borderRadius
+                            fontFamily: ThemeBackend.fontFamily
+                            fontPixelSize: rootObj.s(11)
+
+                            onValueChanged: {
+                                let v = Math.round(timeoutCriticalSelector.value);
+                                if (!isNaN(v) && notificationsTabRoot.timeoutCritical !== v) {
+                                    notificationsTabRoot.timeoutCritical = v;
+                                    notificationsTabRoot.updateNotifSetting("timeoutCritical", v);
                                 }
                             }
                         }

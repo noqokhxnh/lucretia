@@ -123,11 +123,16 @@ Item {
     property bool jumpToLastOnFilterChange: false
 
     property var historyList: []
+    property var favoritesList: []
+    property var favoriteKeys: ({})
+    property string removingFavoriteKey: ""
+    property bool collapsingFavorite: false
     property int _lastSearchFolderCount: 0
 
     readonly property var filterData: [
         { name: "All", hex: "", label: I18n.t("wallpaper.filters.all") },
         { name: "History", hex: "", label: I18n.t("wallpaper.filters.history") },
+        { name: "Favorites", hex: "", label: I18n.t("wallpaper.filters.favorites") },
         { name: "Video", hex: "", label: I18n.t("wallpaper.filters.vid") },
         { name: "Red", hex: "#FF4500", label: "" },
         { name: "Orange", hex: "#FFA500", label: "" },
@@ -169,6 +174,84 @@ Item {
                     window.applyFilters(false);
                 }
             }
+        }
+    }
+
+    FileView {
+        id: favoritesStore
+        path: Caching.getCacheDir("wallpaper") + "/favorites.txt"
+        onLoaded: readFavorites()
+
+        function readFavorites() {
+            let raw = typeof text === "function" ? text() : text;
+            let lines = (raw || "").trim().split("\n").map(s => s.trim()).filter(s => s.length > 0);
+            window.setFavorites(lines, false);
+            if (window.currentFilter === "Favorites") window.applyFilters(false);
+        }
+    }
+
+    QtObject {
+        id: favoritesReader
+        property bool running: false
+        onRunningChanged: {
+            if (running) {
+                favoritesStore.reload();
+                favoritesStore.readFavorites();
+                running = false;
+            }
+        }
+    }
+
+    function setFavorites(list, persist) {
+        let keys = {};
+        for (let i = 0; i < list.length; i++) keys[window.getCleanBaseName(list[i])] = true;
+        window.favoritesList = list;
+        window.favoriteKeys = keys;
+        if (persist) favoritesStore.setText(list.join("\n") + "\n");
+    }
+
+    function isFavorite(fileName) {
+        return window.favoriteKeys[window.getCleanBaseName(fileName)] === true;
+    }
+
+    function toggleFavorite(fileName) {
+        let key = window.getCleanBaseName(fileName);
+        if (!key) return;
+        let list = window.favoritesList.filter(n => window.getCleanBaseName(n) !== key);
+        if (list.length === window.favoritesList.length) {
+            list.unshift(window.getCleanName(fileName));
+        } else if (window.currentFilter === "Favorites") {
+            if (window.removingFavoriteKey !== "") return;
+            window.removingFavoriteKey = key;
+            favoriteRemoveTimer.restart();
+        }
+        window.setFavorites(list, true);
+    }
+
+    function indexOfDisplayed(key) {
+        for (let i = 0; i < displayModel.count; i++) {
+            if (window.getCleanBaseName(displayModel.get(i).fileName) === key) return i;
+        }
+        return -1;
+    }
+
+    Timer {
+        id: favoriteRemoveTimer
+        interval: window.collapsingFavorite ? 300 : 220
+        onTriggered: {
+            let idx = window.indexOfDisplayed(window.removingFavoriteKey);
+            if (!window.collapsingFavorite && idx !== -1) {
+                window.collapsingFavorite = true;
+                if (displayModel.count > 1) view.currentIndex = idx < displayModel.count - 1 ? idx + 1 : idx - 1;
+                favoriteRemoveTimer.restart();
+                return;
+            }
+            if (idx !== -1) {
+                displayModel.remove(idx);
+                window.updateVisibleCount();
+            }
+            window.collapsingFavorite = false;
+            window.removingFavoriteKey = "";
         }
     }
 
@@ -576,7 +659,7 @@ Item {
         }
 
         // Always keep 'All' tab active so both images and videos are shown
-        if (window.currentFilter !== "All" && window.currentFilter !== "History" && window.currentFilter !== "Search") {
+        if (window.currentFilter !== "All" && window.currentFilter !== "History" && window.currentFilter !== "Favorites" && window.currentFilter !== "Search") {
             window._silentFilterChange = true;
             window.currentFilter = "All";
             window._silentFilterChange = false;
@@ -662,6 +745,7 @@ Item {
         if (window.visibleItemCount === 0) return I18n.t("wallpaper.notifications.no_wallpapers_found");
         if (window.currentFilter === "All") return "";
         if (window.currentFilter === "History") return I18n.t("wallpaper.notifications.history");
+        if (window.currentFilter === "Favorites") return I18n.t("wallpaper.notifications.favorites");
         if (window.currentFilter === "Video") return I18n.t("wallpaper.notifications.videos");
         return window.currentFilter;
     }
@@ -792,6 +876,32 @@ Item {
                     "bucket": "History"
                 });
                 seen[cleanH] = true;
+            }
+        }
+        return items;
+    }
+
+    function getFavoriteItems() {
+        let items = [];
+        let seen = {};
+
+        for (let i = 0; i < window.favoritesList.length; i++) {
+            let name = window.favoritesList[i];
+            let clean = window.getCleanBaseName(name);
+            if (!clean || seen[clean]) continue;
+            let lookup = window.thumbLookup[clean] || window.thumbLookup[name];
+            if (lookup) {
+                items.push({
+                    "fileName": lookup.fileName,
+                    "filePath": lookup.filePath,
+                    "fileUrl": String(lookup.fileUrl),
+                    "posterPath": lookup.posterPath || "",
+                    "posterUrl": String(lookup.posterUrl || ""),
+                    "isVideo": !!lookup.isVideo,
+                    "hex": lookup.hex || "#808080",
+                    "bucket": "Favorites"
+                });
+                seen[clean] = true;
             }
         }
         return items;
@@ -1103,6 +1213,9 @@ Item {
         if (newFilter === "History") {
             wallpaperHistoryReader.running = false;
             wallpaperHistoryReader.running = true;
+        } else if (newFilter === "Favorites") {
+            favoritesReader.running = false;
+            favoritesReader.running = true;
         }
 
         Qt.callLater(() => {
@@ -1191,22 +1304,22 @@ Item {
                     targetIndex = currentIndex;
                 }
             }
-        } else if (window.currentFilter === "History") {
-            let histItems = window.getHistoryItems();
-            for (let h = 0; h < histItems.length; h++) {
-                let fname = histItems[h].fileName;
+        } else if (window.currentFilter === "History" || window.currentFilter === "Favorites") {
+            let listItems = window.currentFilter === "Favorites" ? window.getFavoriteItems() : window.getHistoryItems();
+            for (let h = 0; h < listItems.length; h++) {
+                let fname = listItems[h].fileName;
                 if (seenNames[fname]) continue;
                 seenNames[fname] = true;
 
                 newItems.push({
                     "fileName": fname,
-                    "filePath": histItems[h].filePath || "",
-                    "fileUrl": histItems[h].fileUrl,
-                    "posterPath": histItems[h].posterPath || "",
-                    "posterUrl": histItems[h].posterUrl || "",
-                    "isVideo": !!histItems[h].isVideo,
-                    "hex": histItems[h].hex || "#808080",
-                    "bucket": "History"
+                    "filePath": listItems[h].filePath || "",
+                    "fileUrl": listItems[h].fileUrl,
+                    "posterPath": listItems[h].posterPath || "",
+                    "posterUrl": listItems[h].posterUrl || "",
+                    "isVideo": !!listItems[h].isVideo,
+                    "hex": listItems[h].hex || "#808080",
+                    "bucket": window.currentFilter
                 });
 
                 let currentIndex = newItems.length - 1;
@@ -1354,6 +1467,16 @@ Item {
             if (view.currentIndex >= 0 && view.currentIndex < displayModel.count) {
                 let item = displayModel.get(view.currentIndex);
                 if (item && item.fileName) window.applyWallpaper(String(item.fileName), !!item.isVideo);
+            }
+        }
+    }
+    Shortcut {
+        sequence: "F"
+        enabled: window.visible && !searchInput.hasFocus && !window.isScrollingBlocked && !window.isApplying && window.currentFilter !== "Search"
+        onActivated: {
+            if (view.currentIndex >= 0 && view.currentIndex < displayModel.count) {
+                let item = displayModel.get(view.currentIndex);
+                if (item && item.fileName) window.toggleFavorite(String(item.fileName));
             }
         }
     }
@@ -1626,14 +1749,16 @@ Item {
 
             width: isFailed ? 0 : cellWidth
             visible: (opacity > 0.01) && !isFailed
-            opacity: isFailed ? 0.0 : sideOpacity
+            opacity: isFailed ? 0.0 : ((delegateRoot.isRemovingFavorite && window.collapsingFavorite) ? 0.0 : sideOpacity)
             height: isFailed ? 0 : targetHeight
             anchors.verticalCenter: parent ? parent.verticalCenter : undefined
             anchors.verticalCenterOffset: window.s(25)
             z: isVisuallyEnlarged ? 100 : Math.max(1, 50 - dist)
 
-            Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-            Behavior on width { enabled: window.initialFocusSet && !window.isModelChanging && !window.isFilterAnimating; NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
+            readonly property bool isRemovingFavorite: window.removingFavoriteKey !== "" && window.getCleanBaseName(safeFileName) === window.removingFavoriteKey
+
+            Behavior on opacity { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
+            Behavior on width { enabled: window.initialFocusSet && !window.isModelChanging && !window.isFilterAnimating; NumberAnimation { duration: delegateRoot.isRemovingFavorite ? 280 : 400; easing.type: Easing.OutCubic } }
             Behavior on height { enabled: window.initialFocusSet && !window.isModelChanging && !window.isFilterAnimating; NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
 
             Item {
@@ -1760,6 +1885,44 @@ Item {
                         border.width: 0
                         border.color: "transparent"
                     }
+
+                    Item {
+                        id: favoriteButton
+                        readonly property bool isFavorite: window.isFavorite(delegateRoot.safeFileName)
+                        visible: window.currentFilter !== "Search" && delegateRoot.isCurrent
+                        anchors.left: parent ? parent.left : undefined
+                        anchors.top: parent ? parent.top : undefined
+                        anchors.leftMargin: window.s(4)
+                        anchors.topMargin: window.s(8)
+                        width: window.s(30)
+                        height: window.s(30)
+                        z: 20
+                        scale: favoriteMouse.pressed ? 0.9 : (favoriteMouse.containsMouse ? 1.15 : 1.0)
+                        Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutQuint } }
+                        transform: Matrix4x4 { property real s: -window.skewFactor; matrix: Qt.matrix4x4(1, s, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: favoriteButton.isFavorite ? "󰓎" : "󰓒"
+                            font.family: ThemeBackend.iconFont
+                            font.pixelSize: window.s(20)
+                            color: favoriteButton.isFavorite ? ThemeBackend.primary : ThemeBackend.text
+                            style: Text.Outline
+                            styleColor: Qt.rgba(0, 0, 0, 0.45)
+                        }
+
+                        MouseArea {
+                            id: favoriteMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            enabled: !window.isApplying
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                window.initialFocusSet = true;
+                                window.toggleFavorite(delegateRoot.safeFileName);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1879,7 +2042,7 @@ Item {
             Repeater {
                 model: window.filterData
                 delegate: Item {
-                    width: (modelData.name === "Video" || modelData.name === "All" || modelData.name === "History") ? window.s(34) : (modelData.hex === "" ? filterText.contentWidth + window.s(16) : window.s(34))
+                    width: (modelData.name === "Video" || modelData.name === "All" || modelData.name === "History" || modelData.name === "Favorites") ? window.s(34) : (modelData.hex === "" ? filterText.contentWidth + window.s(16) : window.s(34))
                     height: window.s(34); anchors.verticalCenter: parent ? parent.verticalCenter : undefined
 
                     CanvasIconButton {
@@ -1929,6 +2092,33 @@ Item {
                     }
 
                     CanvasIconButton {
+                        visible: modelData.name === "Favorites"
+                        anchors.fill: parent
+                        size: window.s(34)
+                        cornerRadius: window.s(10)
+                        iconSize: window.s(14)
+                        accentColor: window.currentFilter === modelData.name ? ThemeBackend.surface2 : ThemeBackend.surface0
+                        textColor: window.currentFilter === modelData.name ? ThemeBackend.text : ThemeBackend.subtext0
+                        action_highlight: window.currentFilter === modelData.name
+                        paintCanvas: function(ctx, canvas) {
+                            var s = window.s;
+                            var cx = s(9.5), cy = s(9.5), outer = s(7.5), inner = s(3.2);
+                            ctx.fillStyle = textColor;
+                            ctx.beginPath();
+                            for (var i = 0; i < 10; i++) {
+                                var r = (i % 2 === 0) ? outer : inner;
+                                var a = -Math.PI / 2 + i * Math.PI / 5;
+                                var px = cx + Math.cos(a) * r;
+                                var py = cy + Math.sin(a) * r;
+                                if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+                            }
+                            ctx.closePath();
+                            ctx.fill();
+                        }
+                        onClicked: window.setFilter(modelData.name)
+                    }
+
+                    CanvasIconButton {
                         visible: modelData.name === "Video"
                         anchors.fill: parent
                         size: window.s(34)
@@ -1951,7 +2141,7 @@ Item {
                     }
 
                     Rectangle {
-                        visible: modelData.hex === "" && modelData.name !== "Video" && modelData.name !== "All" && modelData.name !== "History"
+                        visible: modelData.hex === "" && modelData.name !== "Video" && modelData.name !== "All" && modelData.name !== "History" && modelData.name !== "Favorites"
                         anchors.fill: parent
                         radius: ThemeBackend.borderRadius
                         color: window.currentFilter === modelData.name ? ThemeBackend.surface2 : (filterMouse.containsMouse ? ThemeBackend.surface1 : ThemeBackend.surface0)

@@ -208,7 +208,19 @@
                 "desc": "Hiển thị hoạt ảnh mèo ngủ khi trung tâm thông báo trống"
             },
             "test": "Thông báo thử nghiệm",
-            "test_desc": "Đây là một thông báo thử nghiệm từ hệ thống"
+            "test_desc": "Đây là một thông báo thử nghiệm từ hệ thống",
+            "timeout_low": {
+                "title": "Hết giờ khi ưu tiên thấp",
+                "desc": "Thời gian thông báo ưu tiên thấp lưu trên màn hình"
+            },
+            "timeout_normal": {
+                "title": "Hết giờ thông thường",
+                "desc": "Thời gian thông báo thường lưu trên màn hình"
+            },
+            "timeout_critical": {
+                "title": "Hết giờ khi khẩn cấp",
+                "desc": "Thông báo khẩn cấp; 0 là giữ trên màn hình đến khi bấm tắt"
+            }
         },
         "idle": {
             "enabled": {
@@ -529,6 +541,10 @@
                 "select_dir": "Chọn thư mục...",
                 "select_wallpaper": "Chọn hình nền",
                 "no_wallpaper_selected": "Chưa chọn hình nền nào"
+            },
+            "solid": {
+                "title": "Màu trơn",
+                "desc": "Dùng một màu duy nhất làm hình nền"
             }
         },
         "file_picker": {
@@ -733,6 +749,10 @@
                 "search": "Tìm kiếm ứng dụng...",
                 "empty": "Không tìm thấy ứng dụng phù hợp",
                 "done": "Xong"
+            },
+            "icons_only": {
+                "title": "Chỉ hiện biểu tượng",
+                "desc": "Ẩn nền ô phía sau biểu tượng ứng dụng"
             }
         },
         "osd": {
@@ -1116,7 +1136,8 @@
             "generating_thumbnails": "Đang tạo ảnh thu nhỏ...",
             "no_wallpapers_found": "Không tìm thấy hình nền",
             "videos": "Video",
-            "history": "Đã dùng gần đây"
+            "history": "Đã dùng gần đây",
+            "favorites": "Yêu thích"
         },
         "filters": {
             "all": "Tất cả",
@@ -1130,7 +1151,8 @@
             "purple": "Tím",
             "pink": "Hồng",
             "monochrome": "Đơn sắc",
-            "history": "Lịch sử"
+            "history": "Lịch sử",
+            "favorites": "Yêu thích"
         }
     },
     "weather": {
