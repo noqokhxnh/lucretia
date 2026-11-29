@@ -639,11 +639,11 @@ PanelWindow {
                     textColor: {
                         if (isHoveredOrHighlighted) return ThemeBackend.text;
                         if (osdWindow.kind === "volume") {
-                            return osdWindow.isMuted ? ThemeBackend.overlay0 : osdWindow.volColor;
+                            return osdWindow.isMuted ? ThemeBackend.overlay2 : osdWindow.volColor;
                         } else if (osdWindow.kind === "mic") {
-                            return osdWindow.isMicMuted ? ThemeBackend.overlay0 : osdWindow.micColor;
+                            return osdWindow.isMicMuted ? ThemeBackend.overlay2 : osdWindow.micColor;
                         } else if (osdWindow.isToggleKind) {
-                            return osdWindow.isToggleActive ? osdWindow.toggleActiveColor : ThemeBackend.overlay0;
+                            return osdWindow.isToggleActive ? osdWindow.toggleActiveColor : ThemeBackend.overlay2;
                         } else {
                             return osdWindow.briColor;
                         }
@@ -690,7 +690,7 @@ PanelWindow {
                         font.family: ThemeBackend.fontFamily
                         font.pixelSize: osdWindow.s(10)
                         font.bold: true
-                        color: osdWindow.isToggleActive ? osdWindow.toggleActiveColor : ThemeBackend.overlay0
+                        color: osdWindow.isToggleActive ? osdWindow.toggleActiveColor : ThemeBackend.overlay2
                     }
                 }
 
@@ -723,7 +723,7 @@ PanelWindow {
                     cornerRadius: osdWindow.s(5)
                     handleSize: osdWindow.s(22)
 
-                    handleColor: (osdWindow.isMutedState) ? ThemeBackend.overlay0 : Qt.lighter(activeColor, 1.15)
+                    handleColor: (osdWindow.isMutedState) ? ThemeBackend.overlay2 : Qt.lighter(activeColor, 1.15)
                     handleHoverColor: (osdWindow.isMutedState) ? ThemeBackend.subtext0 : Qt.lighter(activeColor, 1.5)
                     handleDragColor: (osdWindow.isMutedState) ? ThemeBackend.text : Qt.lighter(activeColor, 1.45)
                     handleBorderColor: Qt.rgba(0, 0, 0, 0.2)
@@ -784,11 +784,11 @@ PanelWindow {
                         textColor: {
                             if (isHoveredOrHighlighted) return ThemeBackend.text;
                             if (osdWindow.kind === "volume") {
-                                return osdWindow.isMuted ? ThemeBackend.overlay0 : osdWindow.volColor;
+                                return osdWindow.isMuted ? ThemeBackend.overlay2 : osdWindow.volColor;
                             } else if (osdWindow.kind === "mic") {
-                                return osdWindow.isMicMuted ? ThemeBackend.overlay0 : osdWindow.micColor;
+                                return osdWindow.isMicMuted ? ThemeBackend.overlay2 : osdWindow.micColor;
                             } else if (osdWindow.isToggleKind) {
-                                return osdWindow.isToggleActive ? osdWindow.toggleActiveColor : ThemeBackend.overlay0;
+                                return osdWindow.isToggleActive ? osdWindow.toggleActiveColor : ThemeBackend.overlay2;
                             } else {
                                 return osdWindow.briColor;
                             }
@@ -902,7 +902,7 @@ PanelWindow {
                     cornerRadius: osdWindow.s(5)
                     handleSize: osdWindow.s(16)
 
-                    handleColor: osdWindow.isMutedState ? ThemeBackend.overlay0 : Qt.lighter(activeColor, 1.15)
+                    handleColor: osdWindow.isMutedState ? ThemeBackend.overlay2 : Qt.lighter(activeColor, 1.15)
                     handleHoverColor: osdWindow.isMutedState ? ThemeBackend.subtext0 : Qt.lighter(activeColor, 1.5)
                     handleDragColor: osdWindow.isMutedState ? ThemeBackend.text : Qt.lighter(activeColor, 1.45)
                     handleBorderColor: Qt.rgba(0, 0, 0, 0.2)
