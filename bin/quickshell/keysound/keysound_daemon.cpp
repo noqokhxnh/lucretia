@@ -31,6 +31,7 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -300,12 +301,22 @@ public:
                 close(fd);
                 continue;
             }
+            // Some keyboards expose the same keys on more than one event node
+            // (e.g. a "Consumer Control" sibling with a full key matrix). Two
+            // nodes for one physical board would double-click every press, so
+            // keep only the first node per device name.
+            if (!names_.insert(dn).second) {
+                close(fd);
+                continue;
+            }
+            dev_name_of_[path] = dn;
             fds_.emplace(path, fd);
         }
         closedir(dir);
         // Drop paths that disappeared while we were not looking.
         for (auto it = fds_.begin(); it != fds_.end();) {
             if (access(it->first.c_str(), F_OK) != 0) {
+                forget(it->first);
                 close(it->second);
                 it = fds_.erase(it);
             } else {
@@ -317,6 +328,7 @@ public:
     void close_one(const std::string& path) {
         auto it = fds_.find(path);
         if (it == fds_.end()) return;
+        forget(path);
         close(it->second);
         fds_.erase(it);
     }
@@ -324,13 +336,28 @@ public:
     void close_all() {
         for (auto& p : fds_) close(p.second);
         fds_.clear();
+        names_.clear();
+        dev_name_of_.clear();
     }
 
     size_t size() const { return fds_.size(); }
     const std::map<std::string, int>& fds() const { return fds_; }
 
 private:
+    void forget(const std::string& path) {
+        auto n = dev_name_of_.find(path);
+        if (n == dev_name_of_.end()) return;
+        // Only release the name if no other open path still claims it.
+        std::string name = n->second;
+        dev_name_of_.erase(n);
+        for (const auto& p : dev_name_of_)
+            if (p.second == name) return;
+        names_.erase(name);
+    }
+
     std::map<std::string, int> fds_;
+    std::set<std::string> names_;              // device names already claimed
+    std::map<std::string, std::string> dev_name_of_;  // path -> device name
 };
 
 void reader_loop() {
