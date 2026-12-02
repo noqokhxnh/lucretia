@@ -159,6 +159,8 @@
     "avatarPath": "",
     "muteSfx": false,
     "sfxVolume": 23,
+    "keySound": false,
+    "keySoundVolume": 70,
     "weatherInterval": 30,
     "weatherUnit": "metric",
     "quickactions": true,

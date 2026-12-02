@@ -1,0 +1,108 @@
+// test_core.cpp — dependency-free checks for keysound_core (exit 0 = pass).
+#include "keysound_core.hpp"
+
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+
+static int failures = 0;
+#define CHECK(cond)                                                     \
+    do {                                                                \
+        if (!(cond)) {                                                  \
+            std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond); \
+            ++failures;                                                 \
+        }                                                               \
+    } while (0)
+
+int main(int argc, char** argv) {
+    const std::string dir = argc > 1 ? argv[1] : ".";
+    const std::string tmp = dir + "/test_out";
+
+    // 1. settings parsing
+    {
+        ks::Settings on = ks::read_settings(R"({"general":{"keySound":true,"keySoundVolume":55}})");
+        CHECK(on.key_sound && on.audible() && on.volume == 55);
+        ks::Settings off = ks::read_settings(R"({"general":{"keySound":false}})");
+        CHECK(!off.key_sound && !off.audible());
+        ks::Settings zero = ks::read_settings(R"({"general":{"keySound":true,"keySoundVolume":0}})");
+        CHECK(zero.key_sound && !zero.audible());  // volume 0 == silent
+        ks::Settings clamped = ks::read_settings(R"({"general":{"keySoundVolume":900}})");
+        CHECK(clamped.volume == 100);
+        ks::Settings bad = ks::read_settings("{not json");
+        CHECK(!bad.key_sound && !bad.audible());   // default off, no throw
+        ks::Settings empty = ks::read_settings("{}");
+        CHECK(!empty.key_sound);
+    }
+
+    // 2. wav round trip
+    {
+        std::vector<int16_t> src(200 * 2);
+        for (size_t i = 0; i < src.size(); ++i) src[i] = (int16_t)(i * 37 - 3000);
+        CHECK(ks::write_wav(tmp + ".wav", src.data(), 200, 2, 48000));
+        ks::Sample back;
+        std::string err;
+        CHECK(ks::read_wav(tmp + ".wav", back, err));
+        CHECK(back.channels == 2 && back.rate == 48000 && back.frames() == 200);
+        CHECK(back.pcm == src);
+    }
+
+    // 3. pack load + mixer
+    {
+        ks::Pack pack;
+        std::string err;
+        CHECK(ks::load_pack(dir, pack, err));
+        if (!err.empty()) std::printf("  pack error: %s\n", err.c_str());
+        CHECK(pack.samples.size() == 4);
+        CHECK(pack.key_to_sample.count("KeyQ") == 1);
+        // Slice order follows config.json's first-seen order: the 46 letter keys
+        // use clip 0, Space/arrows use clip 1, punctuation clip 2, modifiers 3.
+        CHECK(pack.key_to_sample.at("KeyQ") == 0);
+        CHECK(pack.key_to_sample.at("Space") == 1);
+        CHECK(pack.key_to_sample.at("Escape") == 3);
+
+        ks::Mixer mix;
+        mix.set_pack(&pack);
+        mix.set_gain(1.0f);
+        CHECK(!mix.trigger(99));         // out of range
+        CHECK(mix.trigger(pack.key_to_sample.at("KeyQ")));
+        CHECK(mix.active_voices() == 1);
+
+        std::vector<int16_t> out(2048 * 2);
+        mix.render(out.data(), 2048, 2);
+        long energy = 0;
+        for (int16_t s : out) energy += std::abs((int)s);
+        CHECK(energy > 0);               // clip 0 is not silent
+
+        // voice finishes and is reaped
+        std::vector<int16_t> big(pack.samples[0].frames() * 2);
+        mix.render(big.data(), (int)pack.samples[0].frames(), 2);
+        CHECK(mix.active_voices() == 0);
+
+        // Unmapped keys still click via fallback: every physical key should make
+        // a sound, including NumpadEnter and keys a pack never defined.
+        CHECK(mix.trigger_key("NumpadEnter"));
+        CHECK(mix.trigger_key("KeyQ"));
+        CHECK(mix.trigger_key("a key the pack has never heard of"));
+
+        // fallback = -1 disables that, for packs that want strict mapping
+        {
+            ks::Pack strict = pack;
+            strict.fallback = -1;
+            ks::Mixer strict_mix;
+            strict_mix.set_pack(&strict);
+            CHECK(!strict_mix.trigger_key("no such key"));
+            CHECK(strict_mix.trigger_key("KeyQ"));
+        }
+
+        // voice cap
+        for (int i = 0; i < 50; ++i) mix.trigger(0);
+        CHECK(mix.active_voices() == ks::Mixer::kMaxVoices);
+    }
+
+    if (failures) {
+        std::printf("%d check(s) failed\n", failures);
+        return 1;
+    }
+    std::printf("all checks passed\n");
+    return 0;
+}

@@ -1,0 +1,23 @@
+[Unit]
+Description=Lucretia key-press sound daemon
+PartOf=graphical-session.target
+After=graphical-session-pre.target pipewire.service wireplumber.service
+ConditionPathExists=%h/.config/niri/bin/quickshell/keysound/keysound_daemon
+
+[Service]
+Type=simple
+ExecStart=%h/.config/niri/bin/quickshell/keysound/keysound_daemon
+Restart=on-failure
+RestartSec=2
+Nice=5
+IOSchedulingClass=best-effort
+IOSchedulingPriority=6
+MemoryMax=64M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=graphical-session.target

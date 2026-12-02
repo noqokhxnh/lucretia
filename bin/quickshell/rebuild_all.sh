@@ -82,4 +82,10 @@ if [ -f "wallpaper/compile_flatten.sh" ]; then
     (cd wallpaper && bash compile_flatten.sh >/dev/null)
 fi
 
+# 13. Compile keysound daemon (key-press typing sounds)
+if [ -f "keysound/compile_keysound.sh" ]; then
+    echo "-> Compiling keysound_daemon..."
+    (cd keysound && bash compile_keysound.sh >/dev/null)
+fi
+
 echo "=== All Quickshell C++ components rebuilt successfully! ==="

@@ -348,6 +348,14 @@
                 "desc": "Sao chép nội dung cấu hình JSON vào bộ nhớ tạm",
                 "button": "Sao chép cài đặt"
             },
+            "keysound": {
+                "title": "Âm thanh bàn phím",
+                "desc": "Phát tiếng gõ khi nhấn phím"
+            },
+            "keysoundvolume": {
+                "title": "Âm lượng gõ phím",
+                "desc": "Âm lượng tiếng gõ, tách biệt với hiệu ứng giao diện"
+            },
             "screenshot_on_release": {
                 "title": "Chụp ngay khi nhả chuột",
                 "desc": "Chụp ảnh màn hình ngay khi nhả chuột khoanh vùng, không cần bấm nút chụp"

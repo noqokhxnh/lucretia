@@ -40,6 +40,8 @@ Item {
         "avatarPath": "",
         "muteSfx": false,
         "sfxVolume": 100,
+        "keySound": false,
+        "keySoundVolume": 70,
         "screenshotCaptureOnRelease": false,
         "weatherInterval": 15,
         "weatherUnit": "metric",
@@ -50,6 +52,8 @@ Item {
     property string currentLanguage: generalSettings.language !== undefined ? generalSettings.language : "en"
     property bool muteSfx: generalSettings.muteSfx !== undefined ? generalSettings.muteSfx : false
     property real sfxVolume: generalSettings.sfxVolume !== undefined ? generalSettings.sfxVolume : 100
+    property bool keySound: generalSettings.keySound !== undefined ? generalSettings.keySound : false
+    property real keySoundVolume: generalSettings.keySoundVolume !== undefined ? generalSettings.keySoundVolume : 70
     property bool screenshotCaptureOnRelease: generalSettings.screenshotCaptureOnRelease !== undefined ? generalSettings.screenshotCaptureOnRelease : false
     property bool quickactions: generalSettings.quickactions !== undefined ? generalSettings.quickactions : true
     property int weatherInterval: generalSettings.weatherInterval !== undefined ? generalSettings.weatherInterval : 15
@@ -63,6 +67,13 @@ Item {
         onTriggered: {
             generalTabRoot.updateGeneralSettings();
         }
+    }
+
+    Timer {
+        id: keysoundVolumeDebounceTimer
+        interval: 120
+        repeat: false
+        onTriggered: generalTabRoot.updateGeneralSettings()
     }
 
     property string currentAvatarSourcePath: {
@@ -87,6 +98,8 @@ Item {
             generalTabRoot.currentLanguage = gs.language !== undefined ? gs.language : "en";
             generalTabRoot.muteSfx = gs.muteSfx !== undefined ? gs.muteSfx : false;
             generalTabRoot.sfxVolume = gs.sfxVolume !== undefined ? gs.sfxVolume : 100;
+            generalTabRoot.keySound = gs.keySound !== undefined ? gs.keySound : false;
+            generalTabRoot.keySoundVolume = gs.keySoundVolume !== undefined ? gs.keySoundVolume : 70;
             generalTabRoot.screenshotCaptureOnRelease = gs.screenshotCaptureOnRelease !== undefined ? gs.screenshotCaptureOnRelease : false;
             generalTabRoot.quickactions = gs.quickactions !== undefined ? gs.quickactions : true;
             generalTabRoot.weatherInterval = gs.weatherInterval !== undefined ? gs.weatherInterval : 15;
@@ -116,6 +129,8 @@ Item {
         current.avatarPath = generalTabRoot.currentAvatarSourcePath;
         current.muteSfx = generalTabRoot.muteSfx;
         current.sfxVolume = generalTabRoot.sfxVolume;
+        current.keySound = generalTabRoot.keySound;
+        current.keySoundVolume = generalTabRoot.keySoundVolume;
         current.screenshotCaptureOnRelease = generalTabRoot.screenshotCaptureOnRelease;
         current.quickactions = generalTabRoot.quickactions;
         current.weatherInterval = generalTabRoot.weatherInterval;
@@ -569,6 +584,121 @@ Item {
                         }
                         onDragFinished: {
                             sfxVolumeDebounceTimer.stop();
+                            generalTabRoot.updateGeneralSettings();
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: rowKeySoundLayout.implicitHeight + rootObj.s(18)
+                color: "transparent"
+
+                RowLayout {
+                    id: rowKeySoundLayout
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: rootObj.s(16)
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: rootObj.s(2)
+                        Text {
+                            text: I18n.t("guide.general.keysound.title")
+                            font.family: ThemeBackend.fontFamily
+                            font.pixelSize: rootObj.s(13)
+                            color: ThemeBackend.text
+                        }
+                        Text {
+                            text: I18n.t("guide.general.keysound.desc")
+                            font.family: ThemeBackend.fontFamily
+                            font.pixelSize: rootObj.s(11)
+                            color: ThemeBackend.subtext0
+                        }
+                    }
+
+                    Toggle {
+                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                        checked: generalTabRoot.keySound
+                        accentColor: ThemeBackend.mauve
+                        baseColor: ThemeBackend.surface1
+                        handleColor: ThemeBackend.crust
+                        handleOffColor: ThemeBackend.text
+                        onToggled: function(c) {
+                            generalTabRoot.keySound = c;
+                            generalTabRoot.updateGeneralSettings();
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                height: 1
+                color: Qt.alpha(ThemeBackend.surface1, 0.2)
+                Layout.topMargin: rootObj.s(5)
+                Layout.bottomMargin: rootObj.s(5)
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: rowKeySoundVolumeLayout.implicitHeight + rootObj.s(18)
+                color: "transparent"
+                enabled: generalTabRoot.keySound
+                opacity: generalTabRoot.keySound ? 1.0 : 0.45
+
+                RowLayout {
+                    id: rowKeySoundVolumeLayout
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: rootObj.s(16)
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: rootObj.s(2)
+                        Text {
+                            text: I18n.t("guide.general.keysoundvolume.title")
+                            font.family: ThemeBackend.fontFamily
+                            font.pixelSize: rootObj.s(13)
+                            color: ThemeBackend.text
+                        }
+                        Text {
+                            text: I18n.t("guide.general.keysoundvolume.desc")
+                            font.family: ThemeBackend.fontFamily
+                            font.pixelSize: rootObj.s(11)
+                            color: ThemeBackend.subtext0
+                        }
+                    }
+
+                    Draggable {
+                        id: keySoundVolumeSlider
+                        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                        Layout.rightMargin: rootObj.s(8)
+                        implicitWidth: rootObj.s(180)
+                        implicitHeight: rootObj.s(18)
+                        from: 0
+                        to: 100
+                        stepSize: 1
+                        defaultValue: 70
+                        showValueBubble: true
+                        valueFormatter: function(v) { return Math.round(v) + "%" }
+                        value: generalTabRoot.keySoundVolume
+                        backgroundColor: ThemeBackend.surface0
+                        accentColor: ThemeBackend.mauve
+                        handleColor: ThemeBackend.text
+                        handleBorderColor: ThemeBackend.mantle
+                        onMoved: function(val) {
+                            let rounded = Math.round(val);
+                            if (generalTabRoot.keySoundVolume !== rounded) {
+                                generalTabRoot.keySoundVolume = rounded;
+                                keysoundVolumeDebounceTimer.restart();
+                            }
+                        }
+                        onDragFinished: {
+                            keysoundVolumeDebounceTimer.stop();
                             generalTabRoot.updateGeneralSettings();
                         }
                     }

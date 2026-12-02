@@ -348,6 +348,14 @@
                 "desc": "Copy configuration JSON to clipboard",
                 "button": "Copy settings"
             },
+            "keysound": {
+                "title": "Key sounds",
+                "desc": "Play a click on every key press"
+            },
+            "keysoundvolume": {
+                "title": "Key sound volume",
+                "desc": "Volume for typing sounds, independent of UI effects"
+            },
             "screenshot_on_release": {
                 "title": "Capture region on mouse release",
                 "desc": "Take the screenshot as soon as you finish dragging, without clicking the shutter"

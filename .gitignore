@@ -41,6 +41,11 @@ bin/quickshell/volume/get_audio_state
 bin/quickshell/wallpaper/flatten_colors
 bin/quickshell/wallpaper/get_ddg_links
 bin/quickshell/watchers/sys_fetcher
+bin/quickshell/keysound/keysound_daemon
+bin/quickshell/keysound/test_core
+bin/quickshell/keysound/test_out.wav
+bin/quickshell/keysound/keysound_selftest.wav
+bin/quickshell/assets/sounds/keysound/*/test_out.wav
 
 # IDE & Tool Directories
 **/.codewhale/*
