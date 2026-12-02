@@ -68,7 +68,7 @@ private:
     };
     std::vector<Voice> voices_;
     const Pack* pack_ = nullptr;
-    float gain_ = 0.7f;
+    float gain_ = 0.95f;
     mutable std::mutex mutex_;
 };
 

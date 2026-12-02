@@ -97,6 +97,27 @@ int main(int argc, char** argv) {
         // voice cap
         for (int i = 0; i < 50; ++i) mix.trigger(0);
         CHECK(mix.active_voices() == ks::Mixer::kMaxVoices);
+
+        // No hard clipping at the voice cap with full gain: a fast typist
+        // overlapping kMaxVoices clips must not crackle.
+        {
+            ks::Mixer loud;
+            loud.set_pack(&pack);
+            loud.set_gain(0.95f);
+            for (int i = 0; i < ks::Mixer::kMaxVoices; ++i) loud.trigger(0);
+            std::vector<int16_t> buf(1200 * 2);
+            int peak = 0, clipped = 0;
+            for (int blk = 0; blk < 40; ++blk) {
+                loud.render(buf.data(), 1200, 2);
+                for (int16_t s : buf) {
+                    int a = std::abs((int)s);
+                    if (a > peak) peak = a;
+                    if (a >= 32767) ++clipped;
+                }
+            }
+            CHECK(clipped == 0);
+            CHECK(peak < 32767);
+        }
     }
 
     if (failures) {

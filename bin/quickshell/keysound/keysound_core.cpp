@@ -29,6 +29,18 @@ void wr16(std::ofstream& f, uint16_t v) {
     f.write((char*)b, 2);
 }
 
+// tanh-style soft knee below the ceiling, transparent when far from it.
+// Hard-clamping the sum would fold the waveform and click audibly; this only
+// compresses the last few dB, so 12 overlapping voices stay clean.
+inline float soft_limit(float x, float ceiling) {
+    const float a = std::fabs(x);
+    if (a <= ceiling * 0.667f) return x;
+    const float head = ceiling - ceiling * 0.667f;
+    const float over = a - ceiling * 0.667f;
+    const float shaped = ceiling * 0.667f + head * std::tanh(over / head);
+    return x < 0 ? -shaped : shaped;
+}
+
 }  // namespace
 
 Settings read_settings(const std::string& json_text) {
@@ -201,15 +213,18 @@ void Mixer::render(int16_t* out, int frames, int out_channels) {
     std::memset(out, 0, (size_t)frames * out_channels * sizeof(int16_t));
     if (!pack_) return;
     const float g = gain_;
+    // Mix in float and soft-limit, never hard-clamp per voice. Summing 12
+    // voices at 0.95 gain with clips normalised to -1 dBFS overflows int16,
+    // and a hard clamp there produces audible crackle on fast typing.
+    constexpr float kCeiling = 0.97f * 32767.0f;
     for (auto& v : voices_) {
         const Sample& s = pack_->samples[v.sample];
         for (int i = 0; i < frames && v.pos < s.frames(); ++i) {
             for (int c = 0; c < out_channels; ++c) {
                 int sc = c < s.channels ? c : s.channels - 1;
-                int mixed = (int)out[(size_t)i * out_channels + c] +
-                            (int)std::lround(s.pcm[v.pos * s.channels + sc] * g);
-                out[(size_t)i * out_channels + c] =
-                    (int16_t)std::clamp(mixed, -32768, 32767);
+                float acc = (float)out[(size_t)i * out_channels + c] +
+                            (float)s.pcm[v.pos * s.channels + sc] * g;
+                out[(size_t)i * out_channels + c] = (int16_t)soft_limit(acc, kCeiling);
             }
             ++v.pos;
         }

@@ -11,7 +11,11 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
+
+# Normalise every clip to the same true peak (-1 dBFS). Equal-loudness across
+# clips matters more than absolute level here: the daemon's gain control sets
+# how loud the pack plays, normalisation just stops one clip being quieter.
+TARGET_TP = "-1"
 
 
 def unique_slices(definitions):
@@ -52,13 +56,18 @@ def main():
         start = int(round(start_ms * rate / 1000.0))
         end = int(round(end_ms * rate / 1000.0))
         name = f"key{i + 1}.wav"
+        # Trim the leading/trailing silence baked into every slice (otherwise
+        # the click lands ~20 ms late and feels laggy), then normalise to a
+        # common true peak. Without normalisation the Escape/modifier clip
+        # sits ~4.7 dB below the letter clips and the pack sounds uneven.
         subprocess.run(
             ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", audio,
              "-af", (f"atrim=start_sample={start}:end_sample={end},asetpts=N/SR/TB,"
                      "silenceremove=start_periods=1:start_threshold=-60dB:start_silence=0.002,"
                      "areverse,"
                      "silenceremove=start_periods=1:start_threshold=-60dB:start_silence=0.002,"
-                     "areverse"),
+                     "areverse,"
+                     f"loudnorm=I=-15:TP={TARGET_TP}:LRA=11"),
              "-c:a", "pcm_s16le", "-ar", str(rate), "-ac", str(channels),
              os.path.join(out_dir, name)],
             check=True)

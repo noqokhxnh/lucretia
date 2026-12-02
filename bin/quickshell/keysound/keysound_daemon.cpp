@@ -267,7 +267,7 @@ private:
 Renderer g_renderer;
 
 void trigger_key(const char* name) {
-    g_state.mixer.set_gain((float)g_state.volume.load() / 100.0f * 0.7f);
+    g_state.mixer.set_gain((float)g_state.volume.load() / 100.0f * 0.95f);
     if (g_state.mixer.trigger_key(name)) {
         g_state.triggered.fetch_add(1);
         g_renderer.wake();
