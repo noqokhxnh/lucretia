@@ -46,6 +46,7 @@ bin/quickshell/keysound/test_core
 bin/quickshell/keysound/test_out.wav
 bin/quickshell/keysound/keysound_selftest.wav
 bin/quickshell/assets/sounds/keysound/*/test_out.wav
+bin/quickshell/mcp/qs_mcp
 
 # IDE & Tool Directories
 **/.codewhale/*
@@ -59,5 +60,6 @@ insta
 .codewhale/
 .mimocode
 .opencode
+.hermes/
 CLAUDE.md
 colors.kdl

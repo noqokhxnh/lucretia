@@ -40,6 +40,8 @@ public:
             server->addSysSubscriber(client);
             server->sendResponse(client, reqId, "subscribed");
             server->broadcastSysData();
+        } else if (action == "fetch") {
+            server->sendResponse(client, reqId, server->getSysDataSvc()->getMetrics());
         } else if (action == "unsubscribe") {
             server->removeSysSubscriber(client);
             server->sendResponse(client, reqId, "unsubscribed");
