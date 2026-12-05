@@ -1,4 +1,5 @@
 #include "system_monitor.hpp"
+#include "rate.hpp"
 #include <sys/statvfs.h>
 #include <cmath>
 
@@ -24,11 +25,16 @@ QJsonObject SysDataService::getMetrics() {
         cpu_usage = static_cast<int>(100 * (diff_total - diff_idle) / diff_total);
     }
 
-    // Network (timer interval is 10s -> divide by 10.0 for B/s)
-    double rx_rate = (currentNet.rx - lastNet.rx);
-    double tx_rate = (currentNet.tx - lastNet.tx);
-    rx_rate = std::max(0.0, rx_rate / 10.0);
-    tx_rate = std::max(0.0, tx_rate / 10.0);
+    // Network: chia cho dt thật giữa hai lần lấy mẫu, không dùng hằng số 10 s.
+    // Mỗi lần bị caller khác chen vào (MCP sys fetch, subscriber mới) thì dt của
+    // lần broadcast sau nhỏ đi, và rate phải phản ánh đúng cửa sổ đó.
+    double dt = 10.0;
+    if (hasLastMetrics) {
+        dt = std::chrono::duration<double>(
+                 std::chrono::steady_clock::now() - lastMetricsAt).count();
+    }
+    double rx_rate = rate_per_s(currentNet.rx - lastNet.rx, dt);
+    double tx_rate = rate_per_s(currentNet.tx - lastNet.tx, dt);
 
     // RAM
     int ram_pct = 0;
@@ -46,6 +52,8 @@ QJsonObject SysDataService::getMetrics() {
 
     lastCpu = currentCpu;
     lastNet = currentNet;
+    lastMetricsAt = std::chrono::steady_clock::now();
+    hasLastMetrics = true;
 
     QJsonObject obj;
     obj["cpu"] = cpu_usage;

@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QJsonObject>
+#include <chrono>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -26,6 +27,8 @@ public:
 private:
     CpuStats lastCpu;
     NetStats lastNet;
+    std::chrono::steady_clock::time_point lastMetricsAt{};
+    bool hasLastMetrics = false;
 
     CpuStats get_cpu_stats();
     NetStats get_net_stats();
