@@ -141,15 +141,6 @@ ShellRoot {
                     }
                 }
 
-                Timer {
-                    id: screenshotPreloadTimer
-                    interval: 2000
-                    repeat: false
-                    running: true
-                    onTriggered: {
-                        screenshotActive = true;
-                    }
-                }
 
                 // 2. Lock Screen
                 property bool lockActive: false
