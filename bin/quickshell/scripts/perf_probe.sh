@@ -18,7 +18,10 @@ f0=$(awk '/^processes/{print $2}' /proc/stat)
 LOG=$(ls -t "$RT"/quickshell/by-id/*/log.qslog 2>/dev/null | head -1)
 L0=0; [ -n "${LOG:-}" ] && L0=$(stat -c %s "$LOG")
 
-# đếm event music trong SPAN giây (nếu daemon còn broadcast)
+# đếm event music trong SPAN giây. Mặc định TẮT (PROBE_MUSIC=0) vì việc subscribe
+# chính nó làm daemon chạy fetchState, tức là phép đo tự bóp méo kết quả.
+MUSIC="skipped"
+if [ "${PROBE_MUSIC:-0}" = "1" ]; then
 MUSIC=$(python3 - "$SPAN" <<'PY'
 import os,socket,sys,time
 span=int(sys.argv[1])
@@ -36,6 +39,7 @@ except Exception: pass
 print(n)
 PY
 )
+fi
 
 sleep "$SPAN"
 
