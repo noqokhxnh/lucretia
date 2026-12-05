@@ -18,52 +18,50 @@ QtObject {
     readonly property string stateDir: Quickshell.env("QS_STATE_DIR") ? Quickshell.env("QS_STATE_DIR") : (home + "/.local/state/lucretia")
     readonly property string runDir: Quickshell.env("QS_RUN_DIR") ? Quickshell.env("QS_RUN_DIR") : ((xdgRuntimeDir !== "" ? xdgRuntimeDir : "/tmp") + "/lucretia")
     readonly property string configDir: home + "/.config/niri/bin/quickshell"
+    readonly property string logDir: runDir + "/logs"
+
+    // Mỗi đường dẫn chỉ mkdir một lần cho cả process. Không có tập này thì mỗi lần
+    // binding re-evaluate lại fork /bin/mkdir (hàng chục call site, có chỗ nằm trong
+    // property binding nên re-evaluate theo từng thay đổi của setting).
+    property var _ensuredDirs: ({})
+
+    function _ensureDir(path) {
+        if (!path) return path;
+        if (_ensuredDirs[path] === true) return path;
+        _ensuredDirs[path] = true;
+        Quickshell.execDetached(["mkdir", "-p", path]);
+        return path;
+    }
 
     function getConfigDir(widgetName) {
         return qsDir;
     }
 
     function getCacheDir(widgetName) {
-        if (!widgetName || widgetName === "lucretia" || widgetName === "serpantinum" || cacheDir.endsWith("/" + widgetName)) {
-            Quickshell.execDetached(["mkdir", "-p", cacheDir]);
-            return cacheDir;
-        }
+        if (!widgetName || widgetName === "lucretia" || widgetName === "serpantinum" || cacheDir.endsWith("/" + widgetName))
+            return _ensureDir(cacheDir);
         var envPath = Quickshell.env("QS_CACHE_" + widgetName.toUpperCase());
-        var finalPath = envPath ? envPath : (cacheDir + "/" + widgetName);
-        Quickshell.execDetached(["mkdir", "-p", finalPath]);
-        return finalPath;
+        return _ensureDir(envPath ? envPath : (cacheDir + "/" + widgetName));
     }
 
     function getStateDir(widgetName) {
-        if (!widgetName || widgetName === "lucretia" || widgetName === "serpantinum" || stateDir.endsWith("/" + widgetName)) {
-            Quickshell.execDetached(["mkdir", "-p", stateDir]);
-            return stateDir;
-        }
+        if (!widgetName || widgetName === "lucretia" || widgetName === "serpantinum" || stateDir.endsWith("/" + widgetName))
+            return _ensureDir(stateDir);
         var envPath = Quickshell.env("QS_STATE_" + widgetName.toUpperCase());
-        var finalPath = envPath ? envPath : (stateDir + "/" + widgetName);
-        Quickshell.execDetached(["mkdir", "-p", finalPath]);
-        return finalPath;
+        return _ensureDir(envPath ? envPath : (stateDir + "/" + widgetName));
     }
 
     function getRunDir(widgetName) {
-        if (!widgetName || widgetName === "lucretia" || widgetName === "serpantinum" || runDir.endsWith("/" + widgetName)) {
-            Quickshell.execDetached(["mkdir", "-p", runDir]);
-            return runDir;
-        }
+        if (!widgetName || widgetName === "lucretia" || widgetName === "serpantinum" || runDir.endsWith("/" + widgetName))
+            return _ensureDir(runDir);
         var envPath = Quickshell.env("QS_RUN_" + widgetName.toUpperCase());
-        var finalPath = envPath ? envPath : (runDir + "/" + widgetName);
-        Quickshell.execDetached(["mkdir", "-p", finalPath]);
-        return finalPath;
+        return _ensureDir(envPath ? envPath : (runDir + "/" + widgetName));
     }
 
     function getLogDir(widgetName) {
-        if (!widgetName || widgetName === "lucretia" || widgetName === "serpantinum" || logDir.endsWith("/" + widgetName)) {
-            Quickshell.execDetached(["mkdir", "-p", logDir]);
-            return logDir;
-        }
+        if (!widgetName || widgetName === "lucretia" || widgetName === "serpantinum" || logDir.endsWith("/" + widgetName))
+            return _ensureDir(logDir);
         var envPath = Quickshell.env("QS_LOG_" + widgetName.toUpperCase());
-        var finalPath = envPath ? envPath : (logDir + "/" + widgetName);
-        Quickshell.execDetached(["mkdir", "-p", finalPath]);
-        return finalPath;
+        return _ensureDir(envPath ? envPath : (logDir + "/" + widgetName));
     }
 }
