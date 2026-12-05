@@ -88,4 +88,13 @@ if [ -f "keysound/compile_keysound.sh" ]; then
     (cd keysound && bash compile_keysound.sh >/dev/null)
 fi
 
+# 14. Compile qs_mcp (MCP server for AI agents)
+# Not started by the shell: an MCP client spawns it on demand. It still has to be
+# rebuilt here, or a qt6-base/glibc upgrade would leave a binary linked against
+# removed libraries — the failure would only surface as "the agent tool broke".
+if [ -f "mcp/compile_mcp.sh" ]; then
+    echo "-> Compiling qs_mcp..."
+    (cd mcp && bash compile_mcp.sh >/dev/null)
+fi
+
 echo "=== All Quickshell C++ components rebuilt successfully! ==="
