@@ -45,7 +45,6 @@ Rectangle {
     border.width: (isGrouped || isSolid) ? 0 : 1
     color: (isGrouped || isSolid) ? "transparent" : ThemeBackend.base
     clip: true
-    layer.enabled: true
 
     property real targetWidth: (moduleActive && sysLayout.implicitWidth > 0) ? (sysLayout.implicitWidth + (barWindow ? barWindow.s(10) : 10)) : 0
     width: targetWidth
