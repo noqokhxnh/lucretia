@@ -63,3 +63,4 @@ insta
 .hermes/
 CLAUDE.md
 colors.kdl
+.perf/
