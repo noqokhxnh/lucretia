@@ -19,7 +19,7 @@ fi
 # set -e
 
 # Script Versioning & Initialization
-DOTS_VERSION="2.0.8"
+DOTS_VERSION="2.0.9"
 VERSION_FILE="$HOME/.local/state/lucretia-version"
 
 # Terminal UI Colors & Formatting
