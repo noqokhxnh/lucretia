@@ -21,17 +21,28 @@ int main(int argc, char** argv) {
     // 1. settings parsing
     {
         ks::Settings on = ks::read_settings(R"({"general":{"keySound":true,"keySoundVolume":55}})");
-        CHECK(on.key_sound && on.audible() && on.volume == 55);
+        CHECK(on.key_sound && on.audible_keys() && on.volume == 55);
+        CHECK(!on.audible_mouse());  // independent of the keyboard flag
         ks::Settings off = ks::read_settings(R"({"general":{"keySound":false}})");
-        CHECK(!off.key_sound && !off.audible());
+        CHECK(!off.key_sound && !off.audible_keys());
         ks::Settings zero = ks::read_settings(R"({"general":{"keySound":true,"keySoundVolume":0}})");
-        CHECK(zero.key_sound && !zero.audible());  // volume 0 == silent
+        CHECK(zero.key_sound && !zero.audible_keys());  // volume 0 == silent
         ks::Settings clamped = ks::read_settings(R"({"general":{"keySoundVolume":900}})");
         CHECK(clamped.volume == 100);
+
+        // Mouse is its own flag but shares the volume.
+        ks::Settings mouse = ks::read_settings(
+            R"({"general":{"mouseSound":true,"keySound":false,"keySoundVolume":40}})");
+        CHECK(mouse.mouse_sound && mouse.audible_mouse());
+        CHECK(!mouse.key_sound && !mouse.audible_keys());
+        ks::Settings mouse_muted = ks::read_settings(
+            R"({"general":{"mouseSound":true,"keySoundVolume":0}})");
+        CHECK(mouse_muted.mouse_sound && !mouse_muted.audible_mouse());
+
         ks::Settings bad = ks::read_settings("{not json");
-        CHECK(!bad.key_sound && !bad.audible());   // default off, no throw
+        CHECK(!bad.key_sound && !bad.audible_keys());   // default off, no throw
         ks::Settings empty = ks::read_settings("{}");
-        CHECK(!empty.key_sound);
+        CHECK(!empty.key_sound && !empty.mouse_sound);
     }
 
     // 2. wav round trip
@@ -117,6 +128,45 @@ int main(int argc, char** argv) {
             }
             CHECK(clipped == 0);
             CHECK(peak < 32767);
+        }
+
+        // A voice must render even when no default pack is set: the daemon
+        // only ever triggers via trigger_from(), so set_pack() is never called.
+        // Regression: render() used to bail on a null default pack and emit
+        // silence, which made every click inaudible.
+        {
+            ks::Mixer no_default;
+            no_default.set_gain(0.95f);
+            CHECK(no_default.trigger_from(&pack, "KeyQ"));
+            std::vector<int16_t> buf(1200 * 2, 0);
+            long energy = 0;
+            for (int blk = 0; blk < 3; ++blk) {
+                no_default.render(buf.data(), 1200, 2);
+                for (int16_t s : buf) energy += std::abs((int)s);
+            }
+            CHECK(energy > 0);
+        }
+
+        // Two packs mix concurrently: a click must not cut off a key still
+        // ringing (that was the reason voices own their pack).
+        {
+            ks::Pack mouse_pack;
+            std::string merr;
+            const std::string mdir = dir + "-mouse";
+            if (ks::load_pack(mdir, mouse_pack, merr)) {
+                ks::Mixer both;
+                both.set_pack(&pack);
+                both.set_gain(0.95f);
+                CHECK(both.trigger_from(&pack, "KeyQ"));
+                CHECK(both.trigger_from(&mouse_pack, "MouseLeft"));
+                CHECK(both.active_voices() == 2);  // both alive at once
+
+                // Switching the default pack must not evict live voices.
+                both.set_pack(&mouse_pack);
+                CHECK(both.active_voices() == 2);
+            } else {
+                std::printf("  (skipping two-pack mix: %s)\n", merr.c_str());
+            }
         }
     }
 

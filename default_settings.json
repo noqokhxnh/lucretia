@@ -160,6 +160,7 @@
     "muteSfx": false,
     "sfxVolume": 23,
     "keySound": false,
+    "mouseSound": false,
     "keySoundVolume": 70,
     "weatherInterval": 30,
     "weatherUnit": "metric",

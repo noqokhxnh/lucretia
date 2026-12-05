@@ -92,30 +92,66 @@ const char* key_name(int code) {
 }
 
 // -------------------------------------------------------------- device lookup
-// Capability based: a device exposing KEY_A + KEY_ESC is a keyboard. The
-// by-id symlink is not reliable (internal AT keyboards have none, receivers
-// expose extra nodes without keys), and uinput nodes must be skipped or the
-// daemon can feed its own output back in.
-bool is_keyboard(int fd) {
+enum class DevKind { None, Keyboard, Pointer };
+
+// Capability based: a device exposing KEY_A + KEY_ESC is a keyboard, one with
+// BTN_LEFT is a pointer. The by-id symlink is not reliable (internal AT
+// keyboards have none, receivers expose extra nodes without keys), and uinput
+// nodes must be skipped or the daemon can feed its own output back in.
+DevKind classify(int fd) {
     unsigned long keys[(KEY_MAX / 8 / sizeof(unsigned long)) + 1] = {0};
-    if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys) < 0) return false;
+    if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys) < 0) return DevKind::None;
     auto has = [&](int code) {
         return (keys[code / (8 * sizeof(unsigned long))] >>
                 (code % (8 * sizeof(unsigned long)))) & 1UL;
     };
-    return has(KEY_A) && has(KEY_ESC);
+    if (has(KEY_A) && has(KEY_ESC)) return DevKind::Keyboard;
+    if (has(BTN_LEFT)) return DevKind::Pointer;
+    return DevKind::None;
+}
+
+// Identity of the physical device behind an event node, for dedupe. Two event
+// nodes must be told apart ("YICHIP Receiver" keyboard vs its Mouse sibling)
+// yet two nodes of ONE device must collapse (an i2c touchpad exposes separate
+// Motion and Buttons nodes). The HID device path ends in "input/inputN", which
+// differs per node, so trim it to the HID instance; a receiver's keyboard and
+// mouse have different interfaces (:1.0 vs :1.1) and stay distinct. Falls back
+// to vendor:product only when sysfs is unavailable — never to the device name,
+// because a receiver's two siblings often share one.
+std::string device_identity(const std::string& event_name) {
+    // Resolve first: /sys/class/input/eventN/device is a RELATIVE symlink
+    // ("../../input2"), which would otherwise collapse every device to "../..".
+    std::string link = "/sys/class/input/" + event_name + "/device";
+    char buf[PATH_MAX];
+    if (!realpath(link.c_str(), buf)) return {};
+    std::string id(buf);
+    // Trim the trailing "input/inputN": it differs per node of the same device.
+    size_t slash = id.find_last_of('/');
+    if (slash != std::string::npos && id.compare(slash + 1, 5, "input") == 0)
+        id = id.substr(0, slash);
+    return id;
 }
 
 // -------------------------------------------------------------- config state
 struct State {
-    ks::Pack pack;
+    ks::Pack pack;   // keyboard
+    ks::Pack mouse;  // pointer
     ks::Mixer mixer;
-    std::atomic<bool> audible{false};
+    std::atomic<bool> audible_keys{false};
+    std::atomic<bool> audible_mouse{false};
     std::atomic<int> volume{70};
     std::atomic<int> triggered{0};
+    std::atomic<int> last_click_ms{0};  // debounce for pointer buttons
+    bool has_keys = false;    // keyboard pack loaded
+    bool has_mouse = false;   // mouse pack loaded
 };
 
 State g_state;
+
+int now_ms() {
+    using namespace std::chrono;
+    return (int)duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
 
 std::string read_file(const std::string& path) {
     std::ifstream f(path);
@@ -127,8 +163,23 @@ std::string read_file(const std::string& path) {
 
 void apply_settings(const std::string& path) {
     ks::Settings s = ks::read_settings(read_file(path));
-    g_state.audible.store(s.audible());
+    g_state.audible_keys.store(s.audible_keys());
+    g_state.audible_mouse.store(s.audible_mouse());
     g_state.volume.store(s.volume);
+}
+
+// Mouse button -> Mechvibes-style event name. Only the primary buttons make a
+// sound; wheel ticks are left alone because scrolling already feels continuous
+// and a click per notch is fatiguing.
+const char* mouse_button_name(int code) {
+    switch (code) {
+        case BTN_LEFT: return "MouseLeft";
+        case BTN_RIGHT: return "MouseRight";
+        case BTN_MIDDLE: return "MouseMiddle";
+        case BTN_SIDE: return "MouseSide";
+        case BTN_EXTRA: return "MouseExtra";
+        default: return nullptr;
+    }
 }
 
 // ------------------------------------------------------------- audio renderer
@@ -266,9 +317,34 @@ private:
 
 Renderer g_renderer;
 
-void trigger_key(const char* name) {
+void set_gain_from_volume() {
     g_state.mixer.set_gain((float)g_state.volume.load() / 100.0f * 0.95f);
-    if (g_state.mixer.trigger_key(name)) {
+}
+
+void trigger_key(const char* name) {
+    if (!g_state.has_keys) return;
+    set_gain_from_volume();
+    if (g_state.mixer.trigger_from(&g_state.pack, name)) {
+        g_state.triggered.fetch_add(1);
+        g_renderer.wake();
+        if (getenv("KEYSOUND_TRACE")) std::fprintf(stderr, "trigger %s\n", name);
+    }
+}
+
+// Pointer clicks repeat far faster than keys (double-click, drag-starts), and a
+// retrigger while the previous click is still ringing sounds like a stutter.
+// 35 ms is below the fastest human double-click but above the ~25 ms a hardware
+// switch bounces at.
+constexpr int kMouseDebounceMs = 35;
+
+void trigger_mouse(const char* name) {
+    if (!g_state.has_mouse) return;
+    int now = now_ms();
+    int last = g_state.last_click_ms.load();
+    if (now - last < kMouseDebounceMs) return;
+    g_state.last_click_ms.store(now);
+    set_gain_from_volume();
+    if (g_state.mixer.trigger_from(&g_state.mouse, name)) {
         g_state.triggered.fetch_add(1);
         g_renderer.wake();
         if (getenv("KEYSOUND_TRACE")) std::fprintf(stderr, "trigger %s\n", name);
@@ -297,19 +373,27 @@ public:
             std::string dn(dev_name);
             bool synthetic = dn.find("uinput") != std::string::npos ||
                              dn.find("Uinput") != std::string::npos;
-            if (synthetic || !is_keyboard(fd)) {
+            DevKind kind = synthetic ? DevKind::None : classify(fd);
+            if (kind == DevKind::None) {
                 close(fd);
                 continue;
             }
-            // Some keyboards expose the same keys on more than one event node
-            // (e.g. a "Consumer Control" sibling with a full key matrix). Two
-            // nodes for one physical board would double-click every press, so
-            // keep only the first node per device name.
-            if (!names_.insert(dn).second) {
+            // One physical device can expose several event nodes (an i2c
+            // touchpad has separate Motion and Buttons nodes; some boards
+            // expose a full key matrix on a "Consumer Control" sibling). Two
+            // open nodes for one device would click twice per press, so keep
+            // only the first node per sysfs identity. Keyboards and pointers
+            // are namespaced apart because a receiver's keyboard and mouse
+            // siblings share a vendor:product and often a name.
+            std::string ident = device_identity(name);
+            if (ident.empty()) ident = dn;  // sysfs unavailable
+            ident = (kind == DevKind::Keyboard ? "k:" : "p:") + ident;
+            if (!idents_.insert(ident).second) {
                 close(fd);
                 continue;
             }
-            dev_name_of_[path] = dn;
+            ident_of_[path] = ident;
+            kinds_[path] = kind;
             fds_.emplace(path, fd);
         }
         closedir(dir);
@@ -336,28 +420,41 @@ public:
     void close_all() {
         for (auto& p : fds_) close(p.second);
         fds_.clear();
-        names_.clear();
-        dev_name_of_.clear();
+        idents_.clear();
+        ident_of_.clear();
+        kinds_.clear();
     }
 
     size_t size() const { return fds_.size(); }
+    size_t count(DevKind k) const {
+        size_t n = 0;
+        for (const auto& p : kinds_)
+            if (p.second == k) ++n;
+        return n;
+    }
     const std::map<std::string, int>& fds() const { return fds_; }
+    DevKind kind_of(const std::string& path) const {
+        auto it = kinds_.find(path);
+        return it == kinds_.end() ? DevKind::None : it->second;
+    }
 
 private:
     void forget(const std::string& path) {
-        auto n = dev_name_of_.find(path);
-        if (n == dev_name_of_.end()) return;
-        // Only release the name if no other open path still claims it.
-        std::string name = n->second;
-        dev_name_of_.erase(n);
-        for (const auto& p : dev_name_of_)
-            if (p.second == name) return;
-        names_.erase(name);
+        auto n = ident_of_.find(path);
+        if (n == ident_of_.end()) return;
+        // Only release the identity if no other open path still claims it.
+        std::string id = n->second;
+        ident_of_.erase(n);
+        kinds_.erase(path);
+        for (const auto& p : ident_of_)
+            if (p.second == id) return;
+        idents_.erase(id);
     }
 
     std::map<std::string, int> fds_;
-    std::set<std::string> names_;              // device names already claimed
-    std::map<std::string, std::string> dev_name_of_;  // path -> device name
+    std::map<std::string, std::string> ident_of_;  // path -> sysfs identity
+    std::map<std::string, DevKind> kinds_;         // path -> kind
+    std::set<std::string> idents_;  // identities already claimed (kind-prefixed)
 };
 
 void reader_loop() {
@@ -394,7 +491,13 @@ void reader_loop() {
         fd_set set;
         FD_ZERO(&set);
         if (hotplug >= 0) FD_SET(hotplug, &set);
+        // A pointer delivers EV_REL at up to 1 kHz. Watching it while mouse
+        // sounds are off would burn ~4% of a core draining motion we discard,
+        // so pointers are only subscribed while the feature is enabled.
+        const bool want_mouse = g_state.audible_mouse.load();
         for (const auto& p : devices.fds()) {
+            if (!want_mouse && devices.kind_of(p.first) == DevKind::Pointer)
+                continue;
             FD_SET(p.second, &set);
             if (p.second > max_fd) max_fd = p.second;
         }
@@ -408,13 +511,25 @@ void reader_loop() {
         std::vector<std::string> dead;
         for (const auto& p : devices.fds()) {
             if (!FD_ISSET(p.second, &set)) continue;
+            DevKind kind = devices.kind_of(p.first);
             input_event ev;
             ssize_t n;
-            while ((n = read(p.second, &ev, sizeof(ev))) == (ssize_t)sizeof(ev)) {
+            // Bounded batch: a 1 kHz pointer would otherwise let this loop run
+            // unbounded inside one select() slice and delay the rescan tick.
+            int budget = 256;
+            while (budget-- > 0 &&
+                   (n = read(p.second, &ev, sizeof(ev))) == (ssize_t)sizeof(ev)) {
                 if (ev.type != EV_KEY || ev.value != 1) continue;  // press only
-                if (!g_state.audible.load()) continue;
-                if (const char* name = key_name(ev.code)) trigger_key(name);
+                if (kind == DevKind::Keyboard) {
+                    if (!g_state.audible_keys.load()) continue;
+                    if (const char* name = key_name(ev.code)) trigger_key(name);
+                } else if (kind == DevKind::Pointer) {
+                    if (!g_state.audible_mouse.load()) continue;
+                    if (const char* name = mouse_button_name(ev.code))
+                        trigger_mouse(name);
+                }
             }
+            if (budget < 0) n = 0;  // budget exhausted, not EOF/error
             if (n < 0 && errno == ENODEV) dead.push_back(p.first);
         }
         for (const auto& path : dead) devices.close_one(path);
@@ -485,9 +600,10 @@ std::string default_settings_path() {
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::string pack_dir =
-        home_or("/home") +
-        "/.config/niri/bin/quickshell/assets/sounds/keysound/hayyoth";
+    const std::string sounds =
+        home_or("/home") + "/.config/niri/bin/quickshell/assets/sounds/keysound/";
+    std::string pack_dir = sounds + "hayyoth";
+    std::string mouse_dir = sounds + "hayyoth-mouse";
     std::string settings_path = default_settings_path();
     bool selftest = false, status = false;
     std::string simulate;
@@ -495,35 +611,51 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--pack" && i + 1 < argc) pack_dir = argv[++i];
+        else if (a == "--mouse-pack" && i + 1 < argc) mouse_dir = argv[++i];
         else if (a == "--settings" && i + 1 < argc) settings_path = argv[++i];
         else if (a == "--selftest") selftest = true;
         else if (a == "--status") status = true;
         else if (a == "--simulate" && i + 1 < argc) simulate = argv[++i];
         else {
             std::fprintf(stderr,
-                         "usage: %s [--pack DIR] [--settings FILE] "
-                         "[--selftest] [--status] [--simulate KeyQ,KeyW]\n",
+                         "usage: %s [--pack DIR] [--mouse-pack DIR] "
+                         "[--settings FILE] [--selftest] [--status] "
+                         "[--simulate KeyQ,MouseLeft]\n",
                          argv[0]);
             return 2;
         }
     }
 
     std::string err;
-    if (!ks::load_pack(pack_dir, g_state.pack, err)) {
-        std::fprintf(stderr, "keysound: %s\n", err.c_str());
+    // Either pack missing is not fatal: the feature degrades to whatever is
+    // installed instead of refusing to start.
+    g_state.has_keys = ks::load_pack(pack_dir, g_state.pack, err);
+    if (!g_state.has_keys) {
+        std::fprintf(stderr, "keysound: keyboard pack: %s\n", err.c_str());
+        err.clear();
+    }
+    g_state.has_mouse = ks::load_pack(mouse_dir, g_state.mouse, err);
+    if (!g_state.has_mouse) {
+        std::fprintf(stderr, "keysound: mouse pack: %s\n", err.c_str());
+        err.clear();
+    }
+    if (!g_state.has_keys && !g_state.has_mouse) {
+        std::fprintf(stderr, "keysound: no usable sound pack, exiting\n");
         return 1;
     }
-    g_state.mixer.set_pack(&g_state.pack);
     apply_settings(settings_path);
 
     if (selftest) {
         DeviceSet probe;
         probe.rescan();
         const size_t dev_count = probe.size();
+        const size_t kb_count = probe.count(DevKind::Keyboard);
+        const size_t pt_count = probe.count(DevKind::Pointer);
         probe.close_all();
         const std::string out = "keysound_selftest.wav";
-        const int rate = g_state.pack.rate;
-        const int ch = g_state.pack.channels;
+        const ks::Pack& base = g_state.has_keys ? g_state.pack : g_state.mouse;
+        const int rate = base.rate;
+        const int ch = base.channels;
         const int stride = rate / 5;  // 200 ms per key
         const int total = stride * 5;
         std::vector<int16_t> buf((size_t)total * ch, 0);
@@ -535,63 +667,81 @@ int main(int argc, char** argv) {
         }
         bool ok = ks::write_wav(out, buf.data(), total, ch, rate);
         std::printf(
-            "selftest: pack=%s samples=%zu keys=%zu audible=%d volume=%d devices=%zu "
-            "wav=%s\n",
-            g_state.pack.dir.c_str(), g_state.pack.samples.size(),
-            g_state.pack.key_to_sample.size(), (int)g_state.audible.load(),
-            g_state.volume.load(), dev_count, ok ? out.c_str() : "FAILED");
+            "selftest: keyboard=%s(%zu keys) mouse=%s(%zu keys) audible k/m=%d/%d "
+            "volume=%d devices=%zu (kb=%zu ptr=%zu) wav=%s\n",
+            g_state.has_keys ? "yes" : "no", g_state.pack.key_to_sample.size(),
+            g_state.has_mouse ? "yes" : "no", g_state.mouse.key_to_sample.size(),
+            (int)g_state.audible_keys.load(), (int)g_state.audible_mouse.load(),
+            g_state.volume.load(), dev_count, kb_count, pt_count,
+            ok ? out.c_str() : "FAILED");
         return ok ? 0 : 1;
     }
 
     if (status) {
         std::printf(
-            "{\"pack\":\"%s\",\"samples\":%zu,\"keys\":%zu,\"audible\":%s,"
-            "\"volume\":%d,\"triggered\":%d,\"voices\":%d}\n",
-            g_state.pack.dir.c_str(), g_state.pack.samples.size(),
+            "{\"keyboard\":{\"loaded\":%s,\"keys\":%zu},\"mouse\":{\"loaded\":%s,"
+            "\"keys\":%zu},\"audible\":{\"keys\":%s,\"mouse\":%s},\"volume\":%d,"
+            "\"triggered\":%d,\"voices\":%d}\n",
+            g_state.has_keys ? "true" : "false",
             g_state.pack.key_to_sample.size(),
-            g_state.audible.load() ? "true" : "false", g_state.volume.load(),
-            g_state.triggered.load(), g_state.mixer.active_voices());
+            g_state.has_mouse ? "true" : "false",
+            g_state.mouse.key_to_sample.size(),
+            g_state.audible_keys.load() ? "true" : "false",
+            g_state.audible_mouse.load() ? "true" : "false",
+            g_state.volume.load(), g_state.triggered.load(),
+            g_state.mixer.active_voices());
         return 0;
     }
 
     if (!simulate.empty()) {
-        g_state.audible.store(true);
-        g_renderer.start(g_state.pack.rate, g_state.pack.channels);
+        g_state.audible_keys.store(true);
+        g_state.audible_mouse.store(true);
+        const ks::Pack& base = g_state.has_keys ? g_state.pack : g_state.mouse;
+        g_renderer.start(base.rate, base.channels);
         std::stringstream ss(simulate);
         std::string token;
         int count = 0;
         while (std::getline(ss, token, ',')) {
-            trigger_key(token.c_str());
+            g_renderer.wake();
+            // Names starting with "Mouse" go to the pointer pack, so a single
+            // --simulate run can exercise both.
+            if (token.rfind("Mouse", 0) == 0) trigger_mouse(token.c_str());
+            else trigger_key(token.c_str());
             ++count;
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(900));
         g_renderer.stop();
-        std::printf("simulated %d key(s)\n", count);
+        std::printf("simulated %d sound(s)\n", count);
         return 0;
     }
 
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
 
-    size_t dev_count = 0;
+    size_t dev_count = 0, kb_count = 0, pt_count = 0;
     {
         DeviceSet probe;
         probe.rescan();
         dev_count = probe.size();
+        kb_count = probe.count(DevKind::Keyboard);
+        pt_count = probe.count(DevKind::Pointer);
         probe.close_all();
     }
 
-    g_renderer.start(g_state.pack.rate, g_state.pack.channels);
+    const ks::Pack& base = g_state.has_keys ? g_state.pack : g_state.mouse;
+    g_renderer.start(base.rate, base.channels);
     std::thread reader(reader_loop);
     std::thread settings([&] { settings_loop(settings_path); });
 
     std::fprintf(stderr,
-                 "keysound: pack=%s keys=%zu audible=%d volume=%d rate=%d ch=%d "
-                 "devices=%zu\n",
-                 g_state.pack.dir.c_str(), g_state.pack.key_to_sample.size(),
-                 (int)g_state.audible.load(), g_state.volume.load(),
-                 g_state.pack.rate, g_state.pack.channels, dev_count);
+                 "keysound: keyboard=%s keys=%zu mouse=%s clicks=%zu audible k/m=%d/%d "
+                 "volume=%d rate=%d ch=%d devices=%zu (kb=%zu ptr=%zu)\n",
+                 g_state.has_keys ? "yes" : "no", g_state.pack.key_to_sample.size(),
+                 g_state.has_mouse ? "yes" : "no", g_state.mouse.key_to_sample.size(),
+                 (int)g_state.audible_keys.load(), (int)g_state.audible_mouse.load(),
+                 g_state.volume.load(), base.rate, base.channels, dev_count,
+                 kb_count, pt_count);
 
     while (g_run) std::this_thread::sleep_for(std::chrono::milliseconds(200));
 

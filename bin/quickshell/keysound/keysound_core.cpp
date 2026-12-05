@@ -51,6 +51,8 @@ Settings read_settings(const std::string& json_text) {
             const auto& g = j["general"];
             if (g.contains("keySound") && g["keySound"].is_boolean())
                 s.key_sound = g["keySound"].get<bool>();
+            if (g.contains("mouseSound") && g["mouseSound"].is_boolean())
+                s.mouse_sound = g["mouseSound"].get<bool>();
             if (g.contains("keySoundVolume") && g["keySoundVolume"].is_number())
                 s.volume = std::clamp(g["keySoundVolume"].get<int>(), 0, 100);
         }
@@ -171,7 +173,6 @@ bool load_pack(const std::string& dir, Pack& out, std::string& err) {
 void Mixer::set_pack(const Pack* p) {
     std::lock_guard<std::mutex> lock(mutex_);
     pack_ = p;
-    voices_.clear();
 }
 
 void Mixer::set_gain(float g) {
@@ -185,7 +186,19 @@ bool Mixer::trigger(int sample_index) {
         return false;
     if (pack_->samples[sample_index].empty()) return false;
     if ((int)voices_.size() >= kMaxVoices) voices_.erase(voices_.begin());
-    voices_.push_back(Voice{sample_index, 0});
+    voices_.push_back(Voice{pack_, sample_index, 0});
+    return true;
+}
+
+bool Mixer::trigger_from(const Pack* p, const std::string& key) {
+    if (!p) return false;
+    auto it = p->key_to_sample.find(key);
+    int index = (it != p->key_to_sample.end()) ? it->second : p->fallback;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (index < 0 || index >= (int)p->samples.size()) return false;
+    if (p->samples[index].empty()) return false;
+    if ((int)voices_.size() >= kMaxVoices) voices_.erase(voices_.begin());
+    voices_.push_back(Voice{p, index, 0});
     return true;
 }
 
@@ -203,6 +216,17 @@ void Mixer::clear() {
     voices_.clear();
 }
 
+void fade_in(int16_t* pcm, size_t frames, int channels, int fade) {
+    if (fade <= 0 || channels <= 0) return;
+    size_t n = std::min<size_t>((size_t)fade, frames);
+    for (size_t i = 0; i < n; ++i) {
+        // Equal-power-ish ramp; a linear ramp on a transient already clicks.
+        float g = std::sqrt((float)i / (float)n);
+        for (int c = 0; c < channels; ++c)
+            pcm[i * channels + c] = (int16_t)std::lround(pcm[i * channels + c] * g);
+    }
+}
+
 int Mixer::active_voices() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return (int)voices_.size();
@@ -211,14 +235,16 @@ int Mixer::active_voices() const {
 void Mixer::render(int16_t* out, int frames, int out_channels) {
     std::lock_guard<std::mutex> lock(mutex_);
     std::memset(out, 0, (size_t)frames * out_channels * sizeof(int16_t));
-    if (!pack_) return;
+    // Voices own their pack, so the default pack being unset must NOT silence
+    // them: the daemon triggers from explicit packs and never calls set_pack().
+    if (voices_.empty()) return;
     const float g = gain_;
     // Mix in float and soft-limit, never hard-clamp per voice. Summing 12
     // voices at 0.95 gain with clips normalised to -1 dBFS overflows int16,
     // and a hard clamp there produces audible crackle on fast typing.
     constexpr float kCeiling = 0.97f * 32767.0f;
     for (auto& v : voices_) {
-        const Sample& s = pack_->samples[v.sample];
+        const Sample& s = v.pack->samples[v.sample];
         for (int i = 0; i < frames && v.pos < s.frames(); ++i) {
             for (int c = 0; c < out_channels; ++c) {
                 int sc = c < s.channels ? c : s.channels - 1;
@@ -230,8 +256,8 @@ void Mixer::render(int16_t* out, int frames, int out_channels) {
         }
     }
     voices_.erase(std::remove_if(voices_.begin(), voices_.end(),
-                                 [this](const Voice& v) {
-                                     return v.pos >= pack_->samples[v.sample].frames();
+                                 [](const Voice& v) {
+                                     return v.pos >= v.pack->samples[v.sample].frames();
                                  }),
                   voices_.end());
 }

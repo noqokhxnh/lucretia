@@ -352,9 +352,13 @@
                 "title": "Key sounds",
                 "desc": "Play a click on every key press"
             },
+            "mousesound": {
+                "title": "Mouse sounds",
+                "desc": "Play a click on every mouse button press"
+            },
             "keysoundvolume": {
-                "title": "Key sound volume",
-                "desc": "Volume for typing sounds, independent of UI effects"
+                "title": "Click volume",
+                "desc": "Volume for key and mouse sounds, independent of UI effects"
             },
             "screenshot_on_release": {
                 "title": "Capture region on mouse release",

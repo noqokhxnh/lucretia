@@ -1,0 +1,13 @@
+{
+ "name": "Hayyoth's mouse",
+ "rate": 48000,
+ "channels": 2,
+ "samples": [
+  "key1.wav"
+ ],
+ "fallback": 0,
+ "map": {
+  "MouseLeft": 0,
+  "MouseRight": 0
+ }
+}

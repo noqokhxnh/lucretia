@@ -352,9 +352,13 @@
                 "title": "Âm thanh bàn phím",
                 "desc": "Phát tiếng gõ khi nhấn phím"
             },
+            "mousesound": {
+                "title": "Âm thanh chuột",
+                "desc": "Phát tiếng click khi nhấn nút chuột"
+            },
             "keysoundvolume": {
-                "title": "Âm lượng gõ phím",
-                "desc": "Âm lượng tiếng gõ, tách biệt với hiệu ứng giao diện"
+                "title": "Âm lượng tiếng click",
+                "desc": "Âm lượng tiếng gõ phím và click chuột, tách biệt với hiệu ứng giao diện"
             },
             "screenshot_on_release": {
                 "title": "Chụp ngay khi nhả chuột",
