@@ -117,7 +117,7 @@ Item {
     Timer {
         id: diskTimer
         interval: 60000
-        running: true; repeat: true; triggeredOnStart: true
+        running: root.visible; repeat: true; triggeredOnStart: true
         onTriggered: { diskProc.running = false; diskProc.running = true; }
     }
 
