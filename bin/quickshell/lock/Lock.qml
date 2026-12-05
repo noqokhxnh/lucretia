@@ -1234,6 +1234,8 @@ Scope {
                             id: fallbackWallpaperView
                             anchors.fill: parent
                             source: screenRoot.wallpaperSource
+                            sourceSize.width: Math.round(width)
+                            sourceSize.height: Math.round(height)
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: false
                             cache: false
@@ -1251,6 +1253,8 @@ Scope {
                             id: freezeWallpaperView
                             anchors.fill: parent
                             source: (screenRoot.currentFreezePath !== "" && root.freezeTimestamp !== "") ? ("file://" + screenRoot.currentFreezePath) : ""
+                            sourceSize.width: Math.round(width)
+                            sourceSize.height: Math.round(height)
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: false
                             cache: false
@@ -1276,6 +1280,8 @@ Scope {
                             id: liveWallpaperView
                             anchors.fill: parent
                             source: screenRoot.wallpaperSource
+                            sourceSize.width: Math.round(width)
+                            sourceSize.height: Math.round(height)
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
                             cache: false
@@ -1294,6 +1300,8 @@ Scope {
                             id: liveFreezeView
                             anchors.fill: parent
                             source: (screenRoot.currentFreezePath !== "" && root.freezeTimestamp !== "") ? ("file://" + screenRoot.currentFreezePath) : ""
+                            sourceSize.width: Math.round(width)
+                            sourceSize.height: Math.round(height)
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: false
                             cache: false
@@ -2443,6 +2451,8 @@ Scope {
                                                 id: lockArtImg
                                                 anchors.fill: parent
                                                 source: (screenRoot.isMediaActive && MprisController.artUrl) ? (MprisController.artUrl.startsWith("file://") ? MprisController.artUrl : "file://" + MprisController.artUrl) : ""
+                                                sourceSize.width: 256
+                                                sourceSize.height: 256
                                                 fillMode: Image.PreserveAspectCrop
                                                 visible: false
                                             }

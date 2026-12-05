@@ -153,6 +153,8 @@ Rectangle {
             Image {
                 anchors.fill: parent
                 source: sideMediaRoot.activeArtUrl
+                sourceSize.width: 96
+                sourceSize.height: 96
                 fillMode: Image.PreserveAspectCrop
                 visible: isMediaActive && sideMediaRoot.activeArtUrl !== ""
             }

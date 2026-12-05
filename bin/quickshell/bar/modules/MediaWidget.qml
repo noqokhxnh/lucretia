@@ -121,6 +121,8 @@ Rectangle {
                         Image {
                             anchors.fill: parent
                             source: (isMediaActive && MprisController.artUrl) ? "file://" + MprisController.artUrl : ""
+                            sourceSize.width: 96
+                            sourceSize.height: 96
                             fillMode: Image.PreserveAspectCrop
                             visible: isMediaActive && MprisController.artUrl !== ""
                         }
