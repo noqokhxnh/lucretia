@@ -138,16 +138,6 @@ function getLayout(name, mx, my, mw, mh, userScale, barPosition) {
                 "right": { anchor: "left" } 
             } 
         },
-        "applauncher": { 
-            w: 800, h: 700, comp: "applauncher/appLauncher.qml", 
-            pos: { 
-                "top": { anchor: "center" }, 
-                "bottom": { anchor: "center" }, 
-                "left": { anchor: "center" }, 
-                "right": { anchor: "center" },
-                "center": { anchor: "center" }
-            } 
-        },
         "clipboard": { 
             w: 800, h: 700, comp: "clipboard/ClipboardManager.qml", 
             pos: { 
