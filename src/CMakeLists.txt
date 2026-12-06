@@ -105,6 +105,23 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/keycast_backend.cpp")
     )
 endif()
 
+# Launcher ranking CLI. Replaces app_rank.py, which cost a Python interpreter
+# start (~50 ms) on every launcher open. Qt-free on purpose: it links against
+# sqlite3 only, so it starts in ~5 ms.
+add_executable(rank_cli focus/rank_cli.cpp)
+target_include_directories(rank_cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${SQLITE3_INCLUDE_DIRS})
+target_link_libraries(rank_cli PRIVATE ${SQLITE3_LIBRARIES})
+set_target_properties(rank_cli PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../bin/quickshell/launcher"
+)
+
+# Unit test for the ranking formulas (no Qt, no sqlite).
+add_executable(test_rank focus/test_rank.cpp)
+target_include_directories(test_rank PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
+enable_testing()
+add_test(NAME rank_formulas COMMAND test_rank)
+
 # Clip Fetcher Backend target
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/clipboard/clip_fetcher.cpp")
     add_executable(clip_fetcher clipboard/clip_fetcher.cpp)

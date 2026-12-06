@@ -26,6 +26,7 @@ bin/quickshell/qs_daemon
 bin/quickshell/applauncher/app_fetcher
 bin/quickshell/applauncher/app_launcher_backend
 bin/quickshell/applauncher/tools_fetcher
+bin/quickshell/launcher/rank_cli
 bin/quickshell/clipboard/clip_fetcher
 bin/quickshell/focustime/focus_daemon
 bin/quickshell/focustime/get_stats
