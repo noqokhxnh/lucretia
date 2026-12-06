@@ -9,6 +9,11 @@ if command -v niri &>/dev/null; then
 fi
 
 # 2. Hard kill existing Quickshell, Daemon, and visualizer instances to prevent frozen/orphan states
+# Reap watchers a previous shell left behind, BEFORE killing this one.
+# SIGKILL gives Qt no chance to destroy its Process children, so every reload
+# otherwise leaks one kb_locks reader (~5.7 MB, ~0.02% CPU each) and a pair of
+# inotifywait watchers forever. See scripts/reap_orphan_watchers.sh.
+bash "$HOME/.config/niri/bin/quickshell/scripts/reap_orphan_watchers.sh" >/dev/null 2>&1 || true
 killall -9 quickshell 2>/dev/null || pkill -9 -f "quickshell.*Shell.qml" 2>/dev/null || true
 killall -9 qs_daemon 2>/dev/null || pkill -9 -f "qs_daemon" 2>/dev/null || true
 killall -9 cava 2>/dev/null || true

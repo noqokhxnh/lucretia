@@ -1,0 +1,19 @@
+[Unit]
+Description=Lucretia Quickshell shell
+PartOf=graphical-session.target
+After=graphical-session-pre.target niri.service
+Wants=niri.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/quickshell -p %h/.config/niri/bin/quickshell/Shell.qml
+Restart=on-failure
+RestartSec=2
+# Kill every process in the unit's cgroup, not just the main one. This is what
+# makes the QML `Process {}` leak structurally impossible: children cannot
+# outlive the unit, whatever signal kills it.
+KillMode=control-group
+TimeoutStopSec=3
+
+[Install]
+WantedBy=graphical-session.target
