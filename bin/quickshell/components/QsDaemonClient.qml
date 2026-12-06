@@ -181,7 +181,6 @@ Item {
                 root._lastMsgTime = Date.now();
                 // Send initial handshake / subscriptions
                 sendRequest("sysdata", "subscribe", {}, null);
-                sendRequest("music", "subscribe", {}, null);
                 if (root._spectrumSubscribed || (typeof Cava !== "undefined" && Cava.activeConsumers > 0)) {
                     sendRequest("spectrum", "subscribe", {}, null);
                 }

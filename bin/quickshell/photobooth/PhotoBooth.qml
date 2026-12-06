@@ -638,6 +638,8 @@ Item {
                             Image {
                                 anchors.fill: parent
                                 source: model.path
+                                sourceSize.width: Math.round(width)
+                                sourceSize.height: Math.round(height)
                                 fillMode: Image.PreserveAspectCrop
                                 opacity: thumbMa.containsMouse ? 0.75 : 1.0
                                 Behavior on opacity { NumberAnimation { duration: 150 } }

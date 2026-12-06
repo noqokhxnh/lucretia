@@ -38,7 +38,6 @@ Rectangle {
     y: barWindow ? barWindow.baseOffsetY : 0
     height: barWindow ? barWindow.barHeight : 0
     clip: true
-    layer.enabled: true
 
     property real colWidth: barWindow ? barWindow.s(120) : 120
     property real innerSpacing: barWindow ? barWindow.s(8) : 8
@@ -122,6 +121,8 @@ Rectangle {
                         Image {
                             anchors.fill: parent
                             source: (isMediaActive && MprisController.artUrl) ? "file://" + MprisController.artUrl : ""
+                            sourceSize.width: 96
+                            sourceSize.height: 96
                             fillMode: Image.PreserveAspectCrop
                             visible: isMediaActive && MprisController.artUrl !== ""
                         }

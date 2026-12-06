@@ -696,6 +696,8 @@ Item {
                         Image {
                             anchors.fill: parent
                             source: model.type === "image" ? "file://" + model.content : ""
+                            sourceSize.width: 320
+                            sourceSize.height: 320
                             fillMode: Image.PreserveAspectFit
                             asynchronous: true 
                             cache: true

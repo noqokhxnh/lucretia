@@ -1496,6 +1496,8 @@ Variants {
                                                     id: appIcon
                                                     anchors.fill: parent
                                                     anchors.margins: dockWindow.s(Math.round(dockWindow.dockElementSize * 0.14))
+                                                    sourceSize.width: Math.round(dockWindow.dockElementSize)
+                                                    sourceSize.height: Math.round(dockWindow.dockElementSize)
                                                     fillMode: Image.PreserveAspectFit
                                                     asynchronous: true
                                                     smooth: true
