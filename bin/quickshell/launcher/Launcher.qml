@@ -76,7 +76,7 @@ PanelWindow {
         loadApps();
         executeFilter("");
         if (isVisible) {
-            if (launcherWindow.smartRanking) {
+            if (launcherWindow.smartRanking && launcherWindow.rankCliKnown) {
                 rankFetcher.running = false;
                 rankFetcher.running = true;
             }
@@ -367,7 +367,7 @@ PanelWindow {
     Process {
         id: rankFetcher
         running: false
-        command: Caching.qsDir ? ["python3", Caching.qsDir + "/launcher/app_rank.py", "--rank"] : []
+        command: launcherWindow.rankCliKnown ? launcherWindow.rankCommand("rank") : []
 
         stdout: StdioCollector {
             onStreamFinished: {
@@ -432,7 +432,7 @@ PanelWindow {
             searchInput.clear();
             filterDebounceTimer.stop();
             loadSettings();
-            if (launcherWindow.smartRanking) {
+            if (launcherWindow.smartRanking && launcherWindow.rankCliKnown) {
                 rankFetcher.running = false;
                 rankFetcher.running = true;
             }
@@ -1299,13 +1299,45 @@ PanelWindow {
         closeLauncher();
     }
 
+    // rank_cli is the compiled replacement for app_rank.py: same output, ~5 ms
+    // instead of ~50 ms of Python interpreter start. The .py stays as a fallback
+    // so a checkout without a built binary still ranks apps.
+    readonly property string rankCli: Caching.qsDir + "/launcher/rank_cli"
+    readonly property string rankPy: Caching.qsDir + "/launcher/app_rank.py"
+    property bool rankCliKnown: false
+    property bool rankCliExists: false
+
+    Process {
+        id: rankCliProbe
+        running: !launcherWindow.rankCliKnown
+        command: ["test", "-x", launcherWindow.rankCli]
+        onExited: (exitCode) => {
+            launcherWindow.rankCliExists = (exitCode === 0);
+            launcherWindow.rankCliKnown = true;
+            // The probe finishes after the first open may already have asked for
+            // ranks; re-run it now that the command is known.
+            if (launcherWindow.isVisible && launcherWindow.smartRanking) {
+                rankFetcher.running = false;
+                rankFetcher.running = true;
+            }
+        }
+    }
+
+    function rankCommand(mode, appName) {
+        let base = launcherWindow.rankCliExists
+            ? [launcherWindow.rankCli]
+            : ["python3", launcherWindow.rankPy];
+        if (mode === "rank") return base.concat(["--rank"]);
+        return base.concat(["--log-launch", "--name", appName]);
+    }
+
     function launchApp(appName, desktopId) {
         let entry = DesktopEntries.byId(desktopId);
         if (entry) {
             entry.execute();
         }
-        if (Caching.qsDir) {
-            Quickshell.execDetached(["python3", Caching.qsDir + "/launcher/app_rank.py", "--log-launch", "--name", appName]);
+        if (Caching.qsDir && launcherWindow.rankCliKnown) {
+            Quickshell.execDetached(launcherWindow.rankCommand("log", appName));
         }
         closeLauncher();
     }
