@@ -37,6 +37,26 @@ PanelWindow {
             NotificationManager.clearNotifications();
         }
 
+        // Evict every cached popup now, instead of waiting for the 3-minute
+        // idle timer. Used by scripts/check_widget_cache_growth.sh so the test
+        // measures eviction rather than the absence of it.
+        function evictAllWidgets(): void {
+            if (masterWindow.currentActive !== "hidden") return;
+            for (let name in masterWindow.widgetCache) {
+                masterWindow.evictWidget(name);
+            }
+        }
+
+        // Probe: how many compiled components are still resident. Returns the
+        // comma-separated names so the test can see a drop, not just a byte count.
+        function cachedComponentNames(): string {
+            let names = [];
+            for (let name in masterWindow.componentCache) {
+                if (masterWindow.componentCache[name]) names.push(name);
+            }
+            return names.join(",");
+        }
+
         function handleCommand(cmd: string, targetWidget: string, arg: string): void {
             cmd = cmd || "";
             targetWidget = targetWidget || "";
@@ -273,6 +293,16 @@ PanelWindow {
             }
             delete widgetCache[name];
             item.destroy();
+        }
+        // The instance is gone but the compiled QQmlComponent is not: this cache
+        // is keyed by name and nothing else ever deletes from it, so every popup
+        // the user opens is retained for the life of the process. Measured: two
+        // rounds of open/close over five popups retained 86 MB of Pss.
+        // Dropping it here is safe because ensureWidgetItem() recreates it via
+        // Qt.createComponent(t.comp) on the next open, and t.comp (the source
+        // path) lives in WindowRegistry.js, not here.
+        if (componentCache[name]) {
+            delete componentCache[name];
         }
     }
 
