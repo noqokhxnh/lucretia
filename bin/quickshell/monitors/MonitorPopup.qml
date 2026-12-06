@@ -80,19 +80,48 @@ Item {
         }
     }
 
+    // Display mode derived in-process from `niri msg --json outputs` instead of
+    // spawning `python3 display_mode.py status` (~36 ms of interpreter start, four
+    // subprocesses inside on every popup open). Only the *query* is replaced;
+    // applying a mode still goes through display_mode.py, which rewrites config.kdl.
+    function deriveDisplayMode(outputs) {
+        let names = outputs ? Object.keys(outputs) : [];
+        let internal = "";
+        let external = "";
+        for (let i = 0; i < names.length; i++) {
+            let n = names[i];
+            if (/^(eDP|LVDS|DSI)/i.test(n)) { if (!internal) internal = n; }
+            else if (!external) external = n;
+        }
+        if (!internal && names.length > 0) internal = names[0];
+        if (!external && names.length > 1) {
+            for (let i = 0; i < names.length; i++) {
+                if (names[i] !== internal) { external = names[i]; break; }
+            }
+        }
+        let intOn = internal && outputs[internal] && outputs[internal].logical !== null
+                    && outputs[internal].logical !== undefined;
+        let extOn = external && outputs[external] && outputs[external].logical !== null
+                    && outputs[external].logical !== undefined;
+        let mode = "extend";
+        if (intOn && !extOn) mode = "internal";
+        else if (extOn && !intOn) mode = "external";
+        return { mode: mode, internal: internal, external: external };
+    }
+
     Process {
         id: displayModeChecker
-        command: ["python3", (paths && paths.qsDir ? paths.qsDir : "/home/khxnh/.config/niri/bin/quickshell") + "/scripts/display_mode.py", "status"]
+        command: ["niri", "msg", "--json", "outputs"]
         running: true
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    let data = JSON.parse(this.text.trim());
-                    if (data.mode) window.currentDisplayMode = data.mode;
-                    if (data.internal) window.internalOutputName = data.internal;
-                    if (data.external) window.externalOutputName = data.external;
+                    let derived = window.deriveDisplayMode(JSON.parse(this.text.trim()));
+                    if (derived.mode) window.currentDisplayMode = derived.mode;
+                    if (derived.internal) window.internalOutputName = derived.internal;
+                    window.externalOutputName = derived.external;
                 } catch(e) {
-                    console.log("[MonitorPopup] Error parsing display mode: " + e);
+                    console.log("[MonitorPopup] Error deriving display mode: " + e);
                 }
             }
         }
