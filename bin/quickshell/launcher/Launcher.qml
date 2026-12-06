@@ -1852,13 +1852,13 @@ PanelWindow {
                             RowLayout {
                                 anchors.fill: parent
                                 anchors.margins: launcherWindow.s(6)
+                                // The selection shimmy is set directly, not animated.
+                                // Qt Quick does not optimise animations on anchors.*,
+                                // so a Behavior here re-ran the whole RowLayout +
+                                // ColumnLayout pass every frame to slide text 2px.
                                 anchors.leftMargin: launcherWindow.s(10) + (delegateRoot.isSelected ? launcherWindow.s(2) : 0)
                                 anchors.rightMargin: launcherWindow.s(10)
                                 spacing: launcherWindow.s(10)
-
-                                Behavior on anchors.leftMargin {
-                                    NumberAnimation { duration: 320; easing.type: Easing.OutQuint }
-                                }
 
                                 Item {
                                     id: delegateIconArea
